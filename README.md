@@ -33,26 +33,28 @@ Use `PRESET=debug-asan` or `PRESET=debug-tsan` to select the sanitizer presets.
 
 ## Releases
 
-Pushing a tag (`v*` or any version tag) runs `.github/workflows/release.yml`,
-which cross-builds a static `aarch64` musl binary with Nix and publishes:
+Pushing a version tag runs `.github/workflows/release.yml`, which builds a
+small `aarch64` musl binary with the OpenWrt 24.10.4 SDK toolchain and
+publishes:
 
 - `ytsteer_<version>_aarch64_cortex-a53.ipk` — OpenWrt 24.10 `opkg` package
-  (`Architecture: aarch64_cortex-a53`); install on the router with
+  (`Architecture: aarch64_cortex-a53`, depends on `libc`, `libcurl4`,
+  `libstdcpp6`, `libgcc1`); install on the router with
   `opkg install ytsteer_<version>_aarch64_cortex-a53.ipk`, then run
   `ytsteer install` to create `/etc/init.d/ytsteer` and enable the service.
-- `ytsteer_<version>_aarch64-musl.tar.gz` — the raw static binary.
+- `ytsteer_<version>_aarch64-musl.tar.gz` — the raw dynamically linked binary.
 - `SHA256SUMS` — checksums for both assets.
 
 OpenWrt 24.10 uses `opkg`; the `apk` package format starts with OpenWrt 25.x.
-The binary is statically linked, so it has no shared-library dependencies on
-the router.
+The binary links against the libraries already installed on the router
+(`libcurl.so.4`, `libstdc++.so.6`, `libgcc_s.so.1`, `libc.so`).
 
 ## Layout
 
 - `src/`: daemon sources
 - `tests/`: unit and fake-tool integration test sources
+- `scripts/build-openwrt.sh`: OpenWrt SDK cross build for the router binary
 - `scripts/make-ipk.sh`: OpenWrt `opkg` packaging helper
-- `release.nix`: Nix cross build for the static router binary
 - `CMakeLists.txt`, `CMakePresets.json`: CMake build and sanitizer definitions
 - `Makefile`: configure, build, format, lint, and test targets
 - `shell.nix`: pinned development shell

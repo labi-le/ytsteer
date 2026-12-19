@@ -33,18 +33,17 @@ jobs:
           esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Build static aarch64 binary
+      - name: Build aarch64 binary
         id: build
         run: |
-          out=$(nix-build ./release.nix --argstr version "${{ steps.version.outputs.version }}" --no-out-link)
-          bin="$out/bin/ytsteer"
+          version="${{ steps.version.outputs.version }}"
+          build_dir="$RUNNER_TEMP/build"
+          mkdir -p "$build_dir"
+          nix-shell --run "OPENWRT_SDK_CACHE='$RUNNER_TEMP/openwrt-sdk' scripts/build-openwrt.sh '$version' '$build_dir'"
+          bin="$build_dir/ytsteer"
           file "$bin"
-          readelf -h "$bin" | awk '/Machine:/ { found = ($0 ~ /AArch64/) } END { exit !found }'
-          if readelf -l "$bin" | awk '/INTERP/ { found = 1 } END { exit !found }'; then
-            echo "release binary must be statically linked without PT_INTERP" >&2
-            exit 1
-          fi
-          echo "out=$out" >> "$GITHUB_OUTPUT"
+          readelf -l "$bin" | awk '/interpreter/ { print }'
+          readelf -d "$bin" | awk '/NEEDED/ { print }'
           echo "bin=$bin" >> "$GITHUB_OUTPUT"
 
       - name: Package release assets

@@ -10,6 +10,8 @@ pkgs.mkShell {
     pkg-config
     git
     curl
+    xz
+    zstd
   ];
 
   shellHook = ''

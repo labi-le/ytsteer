@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build an OpenWrt 24.10 opkg package for the router from a static binary.
+# Build an OpenWrt 24.10 opkg package for the router from a binary.
 set -eu
 
 if [ "$#" -ne 4 ]; then
@@ -29,7 +29,7 @@ size=$(wc -c < "$work/data/usr/bin/ytsteer" | tr -d ' ')
 cat > "$work/control/control" <<EOF
 Package: ytsteer
 Version: $version
-Depends: libc
+Depends: libc, libcurl4, libstdcpp6, libgcc1
 Section: net
 Architecture: $arch
 Installed-Size: $size
