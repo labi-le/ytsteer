@@ -1,61 +1,31 @@
-PACKAGE = $(notdir $(CURDIR))
+PRESET ?= release
+BUILD_DIR := build/$(PRESET)
+CMAKE ?= cmake
+CLANG_FORMAT ?= clang-format
+CLANG_TIDY ?= clang-tidy
+SRC_FILES := $(shell find src -type f \( -name '*.hpp' -o -name '*.cpp' \) | sort)
 
-MAIN_PATH = cmd/main.go
-BUILD_PATH = build/package/
+.PHONY: configure build format format-check lint test check clean
 
-INSTALL_PATH = /usr/bin/
-CGO_ENABLED=0
+configure:
+	$(CMAKE) --preset $(PRESET)
 
-FULL_PATH = $(BUILD_PATH)$(PACKAGE)
+build: configure
+	$(CMAKE) --build --preset $(PRESET)
 
-VERSION=$(shell git describe --tags --always --abbrev=0 --match='v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null | sed 's/^.//')
-COMMIT_HASH=$(shell git rev-parse --short HEAD)
-BUILD_TIMESTAMP=$(shell date '+%Y-%m-%dT%H:%M:%S')
+format:
+	$(CLANG_FORMAT) -i $(SRC_FILES)
 
-FULL_PACKAGE=$(shell go list -m)
-LDFLAGS=-ldflags="-X '${FULL_PACKAGE}/internal.Version=${VERSION}' \
-                  -X '${FULL_PACKAGE}/internal.CommitHash=${COMMIT_HASH}' \
-                  -X '${FULL_PACKAGE}/internal.BuildTime=${BUILD_TIMESTAMP}' \
-                  -s -w \
-                  -extldflags '-static'"
+format-check:
+	$(CLANG_FORMAT) --dry-run --Werror $(SRC_FILES)
 
-.DEFAULT_GOAL := run
+lint: configure
+	$(CLANG_TIDY) -p "$(BUILD_DIR)" $(SRC_FILES)
 
-.PHONY: run build clean test tests race fmt fmt-check lint check bench gen-proto install-proto
+test: build
+	ctest --test-dir "$(BUILD_DIR)" --output-on-failure
 
-run:
-	go run $(MAIN_PATH)
-
-build: clean
-	go build $(LDFLAGS) -v -o $(BUILD_PATH)$(PACKAGE) $(MAIN_PATH)
+check: build format-check lint test
 
 clean:
-	rm -rf $(FULL_PATH)
-
-test:
-	go test ./...
-
-tests: test
-
-race:
-	go test -race ./...
-
-fmt:
-	gofmt -s -w .
-
-fmt-check:
-	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "gofmt check failed: run 'make fmt'"; exit 1; }
-
-lint:
-	golangci-lint run
-
-check: fmt-check test lint build
-
-bench:
-	go test -bench=. -benchmem ./...
-
-gen-proto: install-proto
-	protoc --proto_path=proto --go_out=. proto/*
-
-install-proto:
-	@go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+	rm -rf build

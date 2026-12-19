@@ -4,36 +4,31 @@ Repository overview, setup, and Make targets are in [README.md](README.md).
 
 ## Running commands
 
-Run every project command through `nix-shell --run "..."`. The toolchain (Go,
-linters, test tools) is pinned in `shell.nix`; invoking tools directly may use a
-different version or fail.
+Run every project command through `nix-shell --run "..."`. The toolchain
+(CMake, Ninja, GCC, clang-format, clang-tidy, GNU Make) is pinned in `shell.nix`;
+invoking tools directly may use a different version or fail.
 
-The compile gate is `go build ./...`. A tree that does not compile is not
-ready to hand off.
+The compile gate is `cmake --build --preset release` (or `make build`). A tree
+that does not compile is not ready to hand off. `src/` builds with
+`-Wall -Wextra -Wpedantic -Werror`.
 
 ```bash
-nix-shell --run "go build ./..."
+nix-shell --run "make build"
 nix-shell --run "make test"
-nix-shell --run "go test ./path/to/pkg"
-nix-shell --run "make race"
-nix-shell --run "make fmt-check"
+nix-shell --run "make format-check"
 nix-shell --run "make lint"
 nix-shell --run "make check"
 ```
 
-While iterating, run the smallest useful check: targeted `go test` on the
-packages you touched plus the relevant make target. Run the full `make check`
+While iterating, run the smallest useful check: a targeted configure/build of
+the touched target plus the relevant make target. Run the full `make check`
 once before finishing.
-
-Do not run bare `make`. The default Make target is `run`, so bare `make`
-builds the program and starts it in the foreground. Use an explicit target
-from the list above instead.
 
 ## Workflow
 
-Every change to production code, to a contract (exported API, config key,
-command-line flag, published output shape), or to a document agents act on
-(`AGENTS.md`, the guides in `docs/`) goes through:
+Every change to production code, to a contract (CLI flag, config key, file
+format, published output shape), or to a document agents act on (`AGENTS.md`,
+the guides in `docs/`) goes through:
 
 > implement, review (performance and architecture as SEPARATE passes), fix, repeat
 
@@ -82,11 +77,6 @@ It explains why each rule exists and the failure modes it prevents.
   characters, no body, no trailers.
 - Code, comments, docs, and commit messages are in English.
 
-Project-specific policy belongs in Project invariants below. Shared guides are
-language-general and describe defaults; do not put repository names, paths, or
-limits there. `init-template` runs only once on a fresh template checkout, so
-do not rerun it after personalizing the repository.
-
 ## Guides, read on demand
 
 `AGENTS.md` carries only what applies to every task. Each guide states its
@@ -96,22 +86,15 @@ trigger at the top. Load a guide when its trigger fires.
 |---|---|
 | [docs/guides/workflow.md](docs/guides/workflow.md) | before your first edit to production code, a contract, or a document agents act on |
 | [docs/guidelines/README.md](docs/guidelines/README.md) | before adding or changing engineering guidelines, or choosing which language pack applies |
-| [docs/guidelines/go/README.md](docs/guidelines/go/README.md) | writing, reviewing, or optimizing Go code; load `docs/guidelines/go/optimization/` for hot paths, benchmarks, GC, or allocation work |
+| [docs/guidelines/go/README.md](docs/guidelines/go/README.md) | writing, reviewing, or optimizing Go code |
 | [docs/guidelines/rust/README.md](docs/guidelines/rust/README.md) | writing, reviewing, or optimizing Rust code |
-| [docs/guidelines/cpp/README.md](docs/guidelines/cpp/README.md) | writing, reviewing, or optimizing C++ code, or changing the C++ lint, formatting, or sanitizer presets |
-
-Use [docs/guidelines/README.md](docs/guidelines/README.md) to select the
-language pack for the code you are changing and to decide whether a rule
-belongs in the shared guides or a pack.
+| [docs/guidelines/cpp/README.md](docs/guidelines/cpp/README.md) | writing, reviewing, or optimizing C++ code, or changing the C++ lint, format, sanitizer, or CMake preset configuration |
 
 ## Project invariants
 
-This template has no project-specific invariants yet. Replace this placeholder
-with a short bulleted list of rules that hold everywhere, including in code
-nobody is currently touching. Each invariant should be concrete enough to
-check. Typical shapes are fixed limits and constants (buffer sizes, timeouts,
-retry counts), ordering and state rules (initialization order, lock ordering,
-ownership), and external protocols or formats (wire layout, file paths,
-command-line contracts). An invariant that does not fit a language pack belongs
-in this section, not in the shared guides. Keep it project-specific: names,
-paths, limits, protocols, and policy that only this project owns.
+- The daemon targets OpenWrt aarch64 with musl. A release binary may link only
+  against libraries installed on the router (`libcurl4`, `libmbedtls21`,
+  `libstdcpp6`) or be self-contained.
+- YouTube frontend overrides live in a marked block inside `/etc/dnsmasq.conf`.
+  Do not move them to a separate `conf-file=`: dnsmasq runs under `ujail` with a
+  read allowlist that does not include extra files.

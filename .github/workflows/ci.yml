@@ -22,4 +22,4 @@ jobs:
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
-      - run: nix-shell --run 'make check'
+      - run: nix-shell --run 'make PRESET=debug-asan check'

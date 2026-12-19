@@ -74,8 +74,8 @@ the tree and do not execute it. A clobbered file still reads as a file, a
 leftover caller still reads as code, and pasted markup can read as an
 unterminated string. None of that is visible line by line.
 
-Run the compile gate (`go build ./...` in a Go project) and the touched
-package's tests before yielding. Discovering a build failure in review costs a
+Run the compile gate (`cmake --build --preset release` in this project) and the
+touched target's tests before yielding. Discovering a build failure in review costs a
 one-line fix; handing over a tree that does not build costs the next agent a
 repair cycle reconstructing what the edit meant.
 
