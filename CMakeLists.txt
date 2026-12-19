@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ytsteer VERSION 0.1.0 LANGUAGES CXX)
 
+set(YTSTEER_VERSION "${PROJECT_VERSION}" CACHE STRING "Version reported by ytsteer")
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
 
@@ -32,7 +33,7 @@ add_library(ytsteer_lib STATIC
     src/commands.cpp
 )
 target_include_directories(ytsteer_lib PUBLIC src)
-target_compile_definitions(ytsteer_lib PRIVATE YTSTEER_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(ytsteer_lib PRIVATE YTSTEER_VERSION="${YTSTEER_VERSION}")
 ytsteer_enable_warnings(ytsteer_lib)
 target_link_libraries(ytsteer_lib PUBLIC CURL::libcurl Threads::Threads)
 

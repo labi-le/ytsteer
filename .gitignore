@@ -4,4 +4,5 @@ build/
 build-*/
 cmake-build-*/
 compile_commands.json
+dist/
 *.swp
