@@ -9,6 +9,7 @@ pkgs.mkShell {
     gnumake
     pkg-config
     git
+    curl
   ];
 
   shellHook = ''

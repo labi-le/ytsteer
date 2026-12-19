@@ -5,8 +5,9 @@ YouTube source-port steering daemon for OpenWrt.
 ## Prerequisites
 
 Install Nix. The development shell in `shell.nix` provides CMake, Ninja, GCC,
-`clang-tools`, GNU Make, `pkg-config`, and Git. Run every project command inside
-the shell so local tools match the versions the repository expects.
+`clang-tools`, GNU Make, `pkg-config`, Git, and curl/libcurl. Run every project
+command inside the shell so local tools match the versions the repository
+expects.
 
 ## Development
 
@@ -33,7 +34,7 @@ Use `PRESET=debug-asan` or `PRESET=debug-tsan` to select the sanitizer presets.
 ## Layout
 
 - `src/`: daemon sources
-- `tests/`: test sources when added
+- `tests/`: unit and fake-tool integration test sources
 - `CMakeLists.txt`, `CMakePresets.json`: CMake build and sanitizer definitions
 - `Makefile`: configure, build, format, lint, and test targets
 - `shell.nix`: pinned development shell
