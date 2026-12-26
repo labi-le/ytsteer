@@ -12,6 +12,8 @@ pkgs.mkShell {
     curl
     xz
     zstd
+    apk-tools
+    fakeroot
   ];
 
   shellHook = ''

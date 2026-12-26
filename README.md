@@ -34,18 +34,17 @@ Use `PRESET=debug-asan` or `PRESET=debug-tsan` to select the sanitizer presets.
 ## Releases
 
 Pushing a version tag runs `.github/workflows/release.yml`, which builds a
-small `aarch64` musl binary with the OpenWrt 24.10.4 SDK toolchain and
+small `aarch64` musl binary with the OpenWrt 25.12.7 SDK toolchain and
 publishes:
 
-- `ytsteer_<version>_aarch64_cortex-a53.ipk` — OpenWrt 24.10 `opkg` package
+- `ytsteer-<version>-r1.apk` — OpenWrt 25.12 `apk` package
   (`Architecture: aarch64_cortex-a53`, depends on `libc`, `libcurl4`,
   `libstdcpp6`, `libgcc1`); install on the router with
-  `opkg install ytsteer_<version>_aarch64_cortex-a53.ipk`, then run
+  `apk add --allow-untrusted ./ytsteer-<version>-r1.apk`, then run
   `ytsteer install` to create `/etc/init.d/ytsteer` and enable the service.
 - `ytsteer_<version>_aarch64-musl.tar.gz` — the raw dynamically linked binary.
 - `SHA256SUMS` — checksums for both assets.
 
-OpenWrt 24.10 uses `opkg`; the `apk` package format starts with OpenWrt 25.x.
 The binary links against the libraries already installed on the router
 (`libcurl.so.4`, `libstdc++.so.6`, `libgcc_s.so.1`, `libc.so`).
 
@@ -54,7 +53,7 @@ The binary links against the libraries already installed on the router
 - `src/`: daemon sources
 - `tests/`: unit and fake-tool integration test sources
 - `scripts/build-openwrt.sh`: OpenWrt SDK cross build for the router binary
-- `scripts/make-ipk.sh`: OpenWrt `opkg` packaging helper
+- `scripts/make-apk.sh`: OpenWrt 25.12 `apk` packaging helper
 - `CMakeLists.txt`, `CMakePresets.json`: CMake build and sanitizer definitions
 - `Makefile`: configure, build, format, lint, and test targets
 - `shell.nix`: pinned development shell

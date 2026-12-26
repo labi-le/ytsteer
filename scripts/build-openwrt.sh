@@ -16,8 +16,8 @@ case "$version" in
 	;;
 esac
 
-SDK_URL="https://downloads.openwrt.org/releases/24.10.4/targets/mediatek/filogic/openwrt-sdk-24.10.4-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
-SDK_SHA256="b9762b8e1c8e114b0e6a252b98e94e6e4a1d2496beb9f6044c26227a8d78dee0"
+SDK_URL="https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+SDK_SHA256="de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb"
 CURL_VERSION="8.23.0"
 CURL_URL="https://curl.se/download/curl-${CURL_VERSION}.tar.xz"
 CURL_SHA256="8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5"
@@ -48,11 +48,11 @@ cache_dir="${OPENWRT_SDK_CACHE:-${TMPDIR:-/tmp}/ytsteer-openwrt-sdk}"
 mkdir -p "$cache_dir"
 
 sdk_dir="$cache_dir/sdk"
-toolchain_dir="$sdk_dir/staging_dir/toolchain-aarch64_cortex-a53_gcc-13.3.0_musl"
+toolchain_dir="$sdk_dir/staging_dir/toolchain-aarch64_cortex-a53_gcc-14.3.0_musl"
 sdk_marker="$sdk_dir/.sha256"
 if [ ! -x "$toolchain_dir/bin/aarch64-openwrt-linux-musl-g++" ] ||
 	[ "$(cat "$sdk_marker" 2>/dev/null || true)" != "$SDK_SHA256" ]; then
-	sdk_archive="$cache_dir/openwrt-sdk-24.10.4.tar.zst"
+	sdk_archive="$cache_dir/openwrt-sdk-25.12.7.tar.zst"
 	ensure_archive "$SDK_URL" "$sdk_archive" "$SDK_SHA256"
 	sdk_tmp="$sdk_dir.tmp.$$"
 	rm -rf "$sdk_tmp"
@@ -79,7 +79,7 @@ if [ ! -f "$curl_include/curl/curl.h" ] ||
 	mv "$curl_tmp" "$curl_base"
 fi
 
-STAGING_DIR="$sdk_dir/staging_dir/toolchain-aarch64_cortex-a53_gcc-13.3.0_musl"
+STAGING_DIR="$sdk_dir/staging_dir/toolchain-aarch64_cortex-a53_gcc-14.3.0_musl"
 export STAGING_DIR
 
 # OpenWrt ships sstripped shared libraries that GNU ld refuses to link directly.

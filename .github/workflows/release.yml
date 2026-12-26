@@ -53,12 +53,11 @@ jobs:
           dist="$RUNNER_TEMP/dist"
           raw="$RUNNER_TEMP/raw"
           mkdir -p "$dist" "$raw"
-          scripts/make-ipk.sh "$version" aarch64_cortex-a53 "${{ steps.build.outputs.bin }}" "$dist"
+          nix-shell --run "scripts/make-apk.sh '$version' aarch64_cortex-a53 '${{ steps.build.outputs.bin }}' '$dist'"
           install -m 0755 "${{ steps.build.outputs.bin }}" "$raw/ytsteer"
           ( cd "$raw" && tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -cf - ytsteer ) | gzip -n > "$dist/ytsteer_${version}_aarch64-musl.tar.gz"
-          ( cd "$dist" && sha256sum "ytsteer_${version}_aarch64_cortex-a53.ipk" "ytsteer_${version}_aarch64-musl.tar.gz" > SHA256SUMS )
+          ( cd "$dist" && sha256sum "ytsteer-${version}-r1.apk" "ytsteer_${version}_aarch64-musl.tar.gz" > SHA256SUMS )
           ls -lh "$dist"
-          tar -tzf "$dist/ytsteer_${version}_aarch64_cortex-a53.ipk"
           echo "dist=$dist" >> "$GITHUB_OUTPUT"
 
       - name: Upload workflow artifact
