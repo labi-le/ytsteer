@@ -230,7 +230,8 @@ std::string Engine::classify_result(char v0, char v1, int g) {
         const std::string result(1, static_cast<char>('0' + (winner ^ g)));
         return result;
     }
-    if (v0 == '0' || v1 == '0' || v0 == 'u' || v1 == 'u')
+    // Both '0' results are a definite negative; 'u' is the only unavailable outcome.
+    if (v0 == 'u' || v1 == 'u')
         return "u";
     return "bad";
 }

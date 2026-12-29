@@ -164,7 +164,7 @@ private:
 
 class FakeCurlClient : public ytsteer::CurlClient {
 public:
-    enum class Mode { Timeout, Bit0Ok, Bit1Ok };
+    enum class Mode { Timeout, Unavailable, Bit0Ok, Bit1Ok };
     explicit FakeCurlClient(Mode mode) : mode_(mode) {}
 
     ytsteer::ProbeOutcome probe(const ytsteer::Config&,
@@ -180,7 +180,7 @@ public:
             outcome.http_code = "200";
         } else {
             outcome.http_code = "000";
-            outcome.exit_code = 28;
+            outcome.exit_code = mode_ == Mode::Unavailable ? 7 : 28;
         }
         return outcome;
     }
@@ -697,7 +697,8 @@ void test_score_probe(TestContext& ctx) {
 }
 
 void test_classify_result(TestContext& ctx) {
-    CHECK_EQ(ytsteer::Engine::classify_result('0', '0', 0), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('0', '0', 0), "bad");
+    CHECK_EQ(ytsteer::Engine::classify_result('0', '0', 1), "bad");
     CHECK_EQ(ytsteer::Engine::classify_result('0', 'u', 0), "u");
     CHECK_EQ(ytsteer::Engine::classify_result('u', '0', 0), "u");
     CHECK_EQ(ytsteer::Engine::classify_result('u', 'u', 0), "u");
@@ -735,7 +736,11 @@ void test_engine_classify(TestContext& ctx) {
     FakeCurlClient timeout_curl(FakeCurlClient::Mode::Timeout);
     ytsteer::Frontend frontend(cfg, log, nft, timeout_curl);
     ytsteer::Engine timeout_engine(cfg, log, nft, timeout_curl, frontend);
-    CHECK_EQ(timeout_engine.classify_ip("192.0.2.1"), "u");
+    CHECK_EQ(timeout_engine.classify_ip("192.0.2.1"), "bad");
+
+    FakeCurlClient unavailable_curl(FakeCurlClient::Mode::Unavailable);
+    ytsteer::Engine unavailable_engine(cfg, log, nft, unavailable_curl, frontend);
+    CHECK_EQ(unavailable_engine.classify_ip("192.0.2.1"), "u");
 
     FakeCurlClient bit0_curl(FakeCurlClient::Mode::Bit0Ok);
     ytsteer::Engine bit0_engine(cfg, log, nft, bit0_curl, frontend);
