@@ -113,11 +113,11 @@ bool install_self(const Config& cfg, const std::string& source_path) {
 bool install_init(const Config& cfg) {
     std::string script;
     script += "#!/bin/sh /etc/rc.common\n";
-    script += "\n";
+    script += '\n';
     script += "START=99\n";
     script += "STOP=10\n";
     script += "USE_PROCD=1\n";
-    script += "\n";
+    script += '\n';
     script += "start_service() {\n";
     script += "\tprocd_open_instance ytsteer\n";
     script += "\tprocd_set_param command " + cfg.self_path + " daemon\n";
@@ -137,7 +137,7 @@ bool install_init(const Config& cfg) {
     script += "\tprocd_set_param respawn 3600 10 0\n";
     script += "\tprocd_close_instance\n";
     script += "}\n";
-    script += "\n";
+    script += '\n';
     script += "stop_service() {\n";
     script += "\t" + cfg.self_path + " table-delete\n";
     script += "}\n";
@@ -171,7 +171,7 @@ void print_tail(const std::string& content, size_t max_lines) {
     std::cout.write(content.data() + start, static_cast<std::streamsize>(content.size() - start));
 }
 
-int cmd_status(const Config& cfg, Nft& nft, Frontend& frontend) {
+int cmd_status(const Config& cfg, const Nft& nft, const Frontend& frontend) {
     const std::string table_out = nft.list_table_combined();
     if (!table_out.empty()) {
         std::cout << table_out;
@@ -227,7 +227,7 @@ int cmd_install(const Config& cfg,
     return 0;
 }
 
-int cmd_remove(const Config& cfg, Logger& log, Nft& nft) {
+int cmd_remove(const Config& cfg, Logger& log, const Nft& nft) {
     run_command({cfg.init_path, "stop"});
     run_command({cfg.init_path, "disable"});
     nft.delete_table();
@@ -237,7 +237,7 @@ int cmd_remove(const Config& cfg, Logger& log, Nft& nft) {
     return 0;
 }
 
-int cmd_uninstall(const Config& cfg, Logger& log, Nft& nft) {
+int cmd_uninstall(const Config& cfg, Logger& log, const Nft& nft) {
     cmd_remove(cfg, log, nft);
     remove_file(cfg.self_path);
     remove_file(cfg.init_path);
@@ -254,7 +254,7 @@ int cmd_uninstall(const Config& cfg, Logger& log, Nft& nft) {
 
 }  // namespace
 
-int run_cli(int argc, char** argv) {
+int run_cli(int argc, char* const* argv) {
     const std::string command = argc >= 2 ? argv[1] : "";
     if (command == "--version" || command == "-V") {
 #ifdef YTSTEER_VERSION

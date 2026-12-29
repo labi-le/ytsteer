@@ -296,8 +296,8 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
     std::array<int, 2> err_pipe = {-1, -1};
     std::array<int, 2> exec_pipe = {-1, -1};
 
-    auto cleanup_pipes = [&]() {
-        auto cleanup_pair = [](std::array<int, 2>& p) {
+    const auto cleanup_pipes = [&]() {
+        const auto cleanup_pair = [](std::array<int, 2>& p) {
             if (p[0] >= 0) {
                 ::close(p[0]);
                 p[0] = -1;
@@ -390,13 +390,17 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
     } else {
         const int fl = get_status_flags(in_pipe[1]);
         if (fl >= 0) {
-            set_status_flags(in_pipe[1], fl | O_NONBLOCK);
+            set_status_flags(
+                in_pipe[1],
+                static_cast<int>(static_cast<unsigned>(fl) | static_cast<unsigned>(O_NONBLOCK)));
         }
     }
     for (const int fd : {out_pipe[0], err_pipe[0]}) {
         const int fl = get_status_flags(fd);
         if (fl >= 0) {
-            set_status_flags(fd, fl | O_NONBLOCK);
+            set_status_flags(
+                fd,
+                static_cast<int>(static_cast<unsigned>(fl) | static_cast<unsigned>(O_NONBLOCK)));
         }
     }
 
@@ -442,7 +446,8 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
         }
         if (idx_in >= 0) {
             const short rev = fds.at(static_cast<size_t>(idx_in)).revents;
-            if (rev & POLLOUT) {
+            const auto rev_bits = static_cast<unsigned>(rev);
+            if ((rev_bits & static_cast<unsigned>(POLLOUT)) != 0U) {
                 const ssize_t written = ::write(in_pipe[1],
                                                 stdin_data.data() + stdin_offset,
                                                 stdin_data.size() - stdin_offset);
@@ -458,17 +463,25 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
                     in_open = false;
                 }
             }
-            if (in_open && (rev & (POLLERR | POLLHUP | POLLNVAL))) {
+            if (in_open
+                && (rev_bits
+                    & (static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLHUP)
+                       | static_cast<unsigned>(POLLNVAL)))
+                       != 0U) {
                 close_fd(in_pipe[1]);
                 in_open = false;
             }
         }
-        auto drain = [&](int fd, int idx, bool& open, std::string& target) {
+        const auto drain = [&](int fd, int idx, bool& open, std::string& target) {
             if (idx < 0) {
                 return;
             }
             const short rev = fds.at(static_cast<size_t>(idx)).revents;
-            if (!(rev & (POLLIN | POLLHUP | POLLERR | POLLNVAL))) {
+            const auto rev_bits = static_cast<unsigned>(rev);
+            if ((rev_bits
+                 & (static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP)
+                    | static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLNVAL)))
+                == 0U) {
                 return;
             }
             for (;;) {

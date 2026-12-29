@@ -230,7 +230,8 @@ std::string Engine::classify_result(char v0, char v1, int g) {
     else if (v1 == '1')
         winner = 1;
     if (winner >= 0) {
-        const std::string result(1, static_cast<char>('0' + (winner ^ g)));
+        const auto class_bit = static_cast<unsigned>(winner) ^ static_cast<unsigned>(g);
+        const std::string result(1, static_cast<char>('0' + static_cast<char>(class_bit)));
         return result;
     }
     // Both '0' results are a definite negative; 'u' is the only unavailable outcome.
@@ -352,7 +353,8 @@ std::string Engine::classify_ip(const std::string& ip) const {
             return "u";
 
         if (winner >= 0) {
-            const std::string result(1, static_cast<char>('0' + (winner ^ g)));
+            const auto class_bit = static_cast<unsigned>(winner) ^ static_cast<unsigned>(g);
+            const std::string result(1, static_cast<char>('0' + static_cast<char>(class_bit)));
             return result;
         }
         const std::string result = classify_result(res0.load(), res1.load(), g);
@@ -489,7 +491,7 @@ bool Engine::learn_g(const std::string& ip, int cls) {
         if (mc < 0) {
             text += std::to_string(b) + " 0 down\n";
         } else {
-            const int g = mc ^ cls;
+            const int g = static_cast<int>(static_cast<unsigned>(mc) ^ static_cast<unsigned>(cls));
             text += std::to_string(b) + " " + std::to_string(g) + " ok\n";
             ++ok;
         }
@@ -1013,7 +1015,11 @@ void Engine::watch_events() {
             }
             if (pr == 0)
                 continue;
-            if ((pfd.revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
+            const auto rev_bits = static_cast<unsigned>(pfd.revents);
+            if ((rev_bits
+                 & (static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP)
+                    | static_cast<unsigned>(POLLERR)))
+                != 0U) {
                 for (;;) {
                     std::array<char, 4096> tmp{};
                     const ssize_t r = recv(rfd, tmp.data(), tmp.size(), MSG_DONTWAIT);
