@@ -21,6 +21,7 @@ public:
     Engine& operator=(Engine&&) = delete;
     ~Engine();
     static char score_probe(const std::string& http_code, int curl_exit_code);
+    static std::string classify_result(char v0, char v1, int g);
     char bit_pass(const std::string& ip,
                   int block,
                   int bit,

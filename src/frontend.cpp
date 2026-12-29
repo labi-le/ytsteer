@@ -121,7 +121,7 @@ bool Frontend::probe_ip(const std::string& ip, const std::atomic<bool>* cancel) 
 
 std::vector<std::string> Frontend::candidates(const std::atomic<bool>* cancel) const {
     std::vector<std::string> out;
-    auto append_unique = [&out](const std::string& ip) {
+    const auto append_unique = [&out](const std::string& ip) {
         if (ip.empty() || !is_ipv4(ip)) {
             return;
         }

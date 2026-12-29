@@ -23,6 +23,7 @@ size_t discard_write(char*, size_t size, size_t nmemb, void*) {
     return size * nmemb;
 }
 
+// NOLINTNEXTLINE(misc-const-correctness) - libcurl write callback signature
 size_t append_write(char* ptr, size_t size, size_t nmemb, void* userdata) {
     auto* out = static_cast<std::string*>(userdata);
     out->append(ptr, size * nmemb);
@@ -33,6 +34,7 @@ struct ProgressContext {
     const std::atomic<bool>* cancel = nullptr;
 };
 
+// NOLINTNEXTLINE(misc-const-correctness) - libcurl progress callback signature
 int xfer_progress(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
     const auto* ctx = static_cast<const ProgressContext*>(clientp);
     if (ctx->cancel != nullptr && ctx->cancel->load(std::memory_order_relaxed)) {

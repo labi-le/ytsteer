@@ -47,7 +47,7 @@ struct Config {
     int refresh_ticks = 30;
     int max_ip = 8;
     double probe_timeout = 2.0;
-    double classify_timeout = 1.0;
+    double classify_timeout = 2.0;
     std::string nft_bin = "nft";
     std::string ip_bin = "ip";
     std::string nslookup_bin = "nslookup";

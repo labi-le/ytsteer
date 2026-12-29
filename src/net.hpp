@@ -18,11 +18,17 @@ struct ProbeOutcome {
 
 class CurlClient {
 public:
-    ProbeOutcome probe(const Config& cfg,
-                       const std::string& ip,
-                       int local_port,
-                       double timeout_secs,
-                       const std::atomic<bool>* cancel = nullptr) const;
+    CurlClient() = default;
+    CurlClient(const CurlClient&) = delete;
+    CurlClient& operator=(const CurlClient&) = delete;
+    CurlClient(CurlClient&&) = delete;
+    CurlClient& operator=(CurlClient&&) = delete;
+    virtual ~CurlClient() = default;
+    virtual ProbeOutcome probe(const Config& cfg,
+                               const std::string& ip,
+                               int local_port,
+                               double timeout_secs,
+                               const std::atomic<bool>* cancel = nullptr) const;
     [[nodiscard]] bool frontend_probe_ip(const std::string& ip,
                                          const Config& cfg,
                                          const std::atomic<bool>* cancel = nullptr) const;

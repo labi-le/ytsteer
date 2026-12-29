@@ -182,6 +182,9 @@ std::string runtime_base(const ytsteer::Config& cfg) {
 ytsteer::Config copy_config(const ytsteer::Config& cfg) {
     return cfg;
 }
+
+// Both bit probes can time out together on a transient delay; retry on another slot before bad.
+constexpr int kClassifyAttempts = 2;
 }  // namespace
 
 namespace ytsteer {
@@ -217,6 +220,24 @@ char Engine::score_probe(const std::string& http_code, int curl_exit_code) {
         return 'u';
     }
     return '1';
+}
+
+std::string Engine::classify_result(char v0, char v1, int g) {
+    // score_probe reports timeouts as '0'; a confirmed '1' wins, bit 0 first.
+    int winner = -1;
+    if (v0 == '1')
+        winner = 0;
+    else if (v1 == '1')
+        winner = 1;
+    if (winner >= 0) {
+        const auto class_bit = static_cast<unsigned>(winner) ^ static_cast<unsigned>(g);
+        const std::string result(1, static_cast<char>('0' + static_cast<char>(class_bit)));
+        return result;
+    }
+    // Both '0' results are a definite negative; 'u' is the only unavailable outcome.
+    if (v0 == 'u' || v1 == 'u')
+        return "u";
+    return "bad";
 }
 
 char Engine::bit_pass(const std::string& ip,
@@ -277,65 +298,69 @@ std::string Engine::classify_ip(const std::string& ip) const {
     const int g = pair->second;
     const int oct = last_octet(ip);
     const int64_t raw_slot = (static_cast<int64_t>(oct) * 7 + epoch_now()) % 32;
-    const int slot = static_cast<int>(raw_slot < 0 ? raw_slot + 32 : raw_slot);
+    const int base_slot = static_cast<int>(raw_slot < 0 ? raw_slot + 32 : raw_slot);
+    const double wait_budget = std::max(0.2, cfg_.classify_timeout + 1.0);
+    const int max_polls = static_cast<int>(wait_budget / 0.05) + 1;
 
-    std::atomic<char> res0{0};
-    std::atomic<char> res1{0};
-    std::atomic<bool> done0{false};
-    std::atomic<bool> done1{false};
-    std::atomic<bool> cancel{false};
-
-    std::thread t0([&]() {
-        char v = 'u';
-        if (!should_stop())
-            v = bit_pass(ip, block, 0, slot, cfg_.classify_timeout, &cancel);
-        if (v == 0)
-            v = 'u';
-        res0.store(v);
-        done0.store(true);
-    });
-    std::thread t1([&]() {
-        char v = 'u';
-        if (!should_stop())
-            v = bit_pass(ip, block, 1, slot, cfg_.classify_timeout, &cancel);
-        if (v == 0)
-            v = 'u';
-        res1.store(v);
-        done1.store(true);
-    });
-
-    int winner = -1;
-    for (int i = 0; i < 80; ++i) {
+    for (int attempt = 0; attempt < kClassifyAttempts; ++attempt) {
         if (should_stop())
-            break;
-        int got = -1;
-        if (done0.load() && res0.load() == '1')
-            got = 0;
-        else if (done1.load() && res1.load() == '1')
-            got = 1;
-        if (got >= 0) {
-            winner = got;
-            break;
+            return "u";
+        const int slot = (base_slot + attempt * 8) % 32;
+        std::atomic<char> res0{'u'};
+        std::atomic<char> res1{'u'};
+        std::atomic<bool> done0{false};
+        std::atomic<bool> done1{false};
+        std::atomic<bool> cancel{false};
+
+        std::thread t0([&]() {
+            char v = 'u';
+            if (!should_stop())
+                v = bit_pass(ip, block, 0, slot, cfg_.classify_timeout, &cancel);
+            res0.store(v);
+            done0.store(true);
+        });
+        std::thread t1([&]() {
+            char v = 'u';
+            if (!should_stop())
+                v = bit_pass(ip, block, 1, slot, cfg_.classify_timeout, &cancel);
+            res1.store(v);
+            done1.store(true);
+        });
+
+        int winner = -1;
+        for (int i = 0; i < max_polls; ++i) {
+            if (should_stop())
+                break;
+            const bool d0 = done0.load();
+            const bool d1 = done1.load();
+            if (d0 && res0.load() == '1') {
+                winner = 0;
+                break;
+            }
+            if (d1 && res1.load() == '1') {
+                winner = 1;
+                break;
+            }
+            if (d0 && d1)
+                break;
+            sleep_seconds(0.05);
         }
-        if (done0.load() && done1.load())
-            break;
-        sleep_seconds(0.05);
-    }
 
-    cancel.store(true);
-    t0.join();
-    t1.join();
-    if (should_stop())
-        return "u";
+        cancel.store(true);
+        t0.join();
+        t1.join();
+        if (should_stop())
+            return "u";
 
-    if (winner >= 0) {
-        const std::string result(1, static_cast<char>('0' + (winner ^ g)));
-        return result;
+        if (winner >= 0) {
+            const auto class_bit = static_cast<unsigned>(winner) ^ static_cast<unsigned>(g);
+            const std::string result(1, static_cast<char>('0' + static_cast<char>(class_bit)));
+            return result;
+        }
+        const std::string result = classify_result(res0.load(), res1.load(), g);
+        if (result != "bad")
+            return result;
     }
-    const char v0 = res0.load();
-    const char v1 = res1.load();
-    if (v0 == 0 || v1 == 0 || v0 == 'u' || v1 == 'u')
-        return "u";
     return "bad";
 }
 
@@ -466,7 +491,7 @@ bool Engine::learn_g(const std::string& ip, int cls) {
         if (mc < 0) {
             text += std::to_string(b) + " 0 down\n";
         } else {
-            const int g = mc ^ cls;
+            const int g = static_cast<int>(static_cast<unsigned>(mc) ^ static_cast<unsigned>(cls));
             text += std::to_string(b) + " " + std::to_string(g) + " ok\n";
             ++ok;
         }
@@ -589,6 +614,7 @@ void Engine::discover_inner(int) {
         if (c) {
             const std::string cstr = std::to_string(*c);
             nft_.add_element(join_parts({"ytp", cstr}), ip);
+            bad_clear(cfg_.bad_path, ip);
             log_.write(join_parts({"restore ip=", ip, " class=", cstr}));
             continue;
         }
@@ -655,6 +681,7 @@ void Engine::discover_inner(int) {
             nft_.add_element(join_parts({"ytp", c}), r.ip);
             const int cls = c[0] - '0';
             ipmap_append(cfg_.ipmap_path, r.ip, cls, epoch_now());
+            bad_clear(cfg_.bad_path, r.ip);
             log_.write(join_parts({"classify ip=", r.ip, " class=", c, " t=", t}));
         }
     }
@@ -988,7 +1015,11 @@ void Engine::watch_events() {
             }
             if (pr == 0)
                 continue;
-            if ((pfd.revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
+            const auto rev_bits = static_cast<unsigned>(pfd.revents);
+            if ((rev_bits
+                 & (static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP)
+                    | static_cast<unsigned>(POLLERR)))
+                != 0U) {
                 for (;;) {
                     std::array<char, 4096> tmp{};
                     const ssize_t r = recv(rfd, tmp.data(), tmp.size(), MSG_DONTWAIT);

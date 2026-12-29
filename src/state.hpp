@@ -36,7 +36,10 @@ void ipmap_drop(const std::string& path, const std::string& ip);
 std::string ref_ip(const std::string& path, int cls, int64_t now);
 void ipmap_prune(const std::string& path, int64_t now);
 
+inline constexpr double kBadRetryBackoffSeconds = 2.0;
+
 bool bad_strike(const std::string& path, const std::string& ip, int64_t now);
+void bad_clear(const std::string& path, const std::string& ip);
 std::vector<std::string> bad_hold_ips(const std::string& path, int64_t now);
 
 std::string frontend_current(const std::string& path);

@@ -593,7 +593,9 @@ std::vector<std::string> bad_hold_ips(const std::string& path, int64_t now) {
             continue;
         }
         const double age = elapsed_seconds(now, ts);
-        if (age < 0.0 || age >= 60.0) {
+        // Short backoff before retrying a failed classification; a 60 s hold
+        // kept yt4 dropping client SYNs after a transient probe timeout.
+        if (age < 0.0 || age >= kBadRetryBackoffSeconds) {
             continue;
         }
         if (std::ranges::find(held, fields.at(0)) == held.end()) {
@@ -628,7 +630,7 @@ bool bad_strike(const std::string& path, const std::string& ip, int64_t now) {
         }
     }
     if (found) {
-        if (found_age < 60.0) {
+        if (found_age < kBadRetryBackoffSeconds) {
             return false;
         }
         std::vector<std::string> out;
@@ -663,6 +665,27 @@ bool bad_strike(const std::string& path, const std::string& ip, int64_t now) {
     }
     (void)write_file_atomic(path, join_lines(out));
     return false;
+}
+
+void bad_clear(const std::string& path, const std::string& ip) {
+    const std::scoped_lock lock(state_mutex());
+    std::string data;
+    if (!read_file(path, data)) {
+        return;
+    }
+    std::vector<std::string> out;
+    bool changed = false;
+    for (const std::string& line : split_lines(data)) {
+        const std::vector<std::string> fields = split_fields(line);
+        if (first_field(fields) == ip) {
+            changed = true;
+            continue;
+        }
+        out.push_back(line);
+    }
+    if (changed) {
+        (void)write_file_atomic(path, join_lines(out));
+    }
 }
 
 std::string frontend_current(const std::string& path) {
