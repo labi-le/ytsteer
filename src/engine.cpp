@@ -219,8 +219,17 @@ char Engine::score_probe(const std::string& http_code, int curl_exit_code) {
     return '1';
 }
 
-std::string Engine::classify_result(char v0, char v1) {
-    // score_probe reports timeouts as '0'; an unconfirmed bit leaves the edge unavailable, not bad.
+std::string Engine::classify_result(char v0, char v1, int g) {
+    // score_probe reports timeouts as '0'; a lone confirmed '1' determines the class.
+    int winner = -1;
+    if (v0 == '1' && v1 != '1')
+        winner = 0;
+    else if (v1 == '1' && v0 != '1')
+        winner = 1;
+    if (winner >= 0) {
+        const std::string result(1, static_cast<char>('0' + (winner ^ g)));
+        return result;
+    }
     if (v0 == '0' || v1 == '0' || v0 == 'u' || v1 == 'u')
         return "u";
     return "bad";
@@ -307,20 +316,11 @@ std::string Engine::classify_ip(const std::string& ip) const {
         done1.store(true);
     });
 
-    int winner = -1;
     for (int i = 0; i < 80; ++i) {
         if (should_stop())
             break;
-        int got = -1;
-        if (done0.load() && res0.load() == '1')
-            got = 0;
-        else if (done1.load() && res1.load() == '1')
-            got = 1;
-        if (got >= 0) {
-            winner = got;
-            break;
-        }
-        if (done0.load() && done1.load())
+        if ((done0.load() && res0.load() == '1') || (done1.load() && res1.load() == '1')
+            || (done0.load() && done1.load()))
             break;
         sleep_seconds(0.05);
     }
@@ -331,20 +331,7 @@ std::string Engine::classify_ip(const std::string& ip) const {
     if (should_stop())
         return "u";
 
-    const char v0 = res0.load();
-    const char v1 = res1.load();
-    if (winner < 0) {
-        // The poll loop can observe done flags after a bit result was stored; settle a lone '1'.
-        if (v0 == '1' && v1 != '1')
-            winner = 0;
-        else if (v1 == '1' && v0 != '1')
-            winner = 1;
-    }
-    if (winner >= 0) {
-        const std::string result(1, static_cast<char>('0' + (winner ^ g)));
-        return result;
-    }
-    return classify_result(v0, v1);
+    return classify_result(res0.load(), res1.load(), g);
 }
 
 void Engine::ensure_table() {
