@@ -162,6 +162,33 @@ private:
     std::string path_;
 };
 
+class FakeCurlClient : public ytsteer::CurlClient {
+public:
+    enum class Mode { Timeout, Bit0Ok, Bit1Ok };
+    explicit FakeCurlClient(Mode mode) : mode_(mode) {}
+
+    ytsteer::ProbeOutcome probe(const ytsteer::Config&,
+                                const std::string&,
+                                int local_port,
+                                double,
+                                const std::atomic<bool>* = nullptr) const override {
+        ytsteer::ProbeOutcome outcome;
+        const int bit = ((local_port - 51200) % 8) < 4 ? 0 : 1;
+        const bool ok = (mode_ == Mode::Bit0Ok && bit == 0)
+                        || (mode_ == Mode::Bit1Ok && bit == 1);
+        if (ok) {
+            outcome.http_code = "200";
+        } else {
+            outcome.http_code = "000";
+            outcome.exit_code = 28;
+        }
+        return outcome;
+    }
+
+private:
+    Mode mode_;
+};
+
 bool path_exists(const std::string& path) {
     struct stat st {};
     return ::stat(path.c_str(), &st) == 0;
@@ -667,6 +694,52 @@ void test_score_probe(TestContext& ctx) {
     CHECK_EQ(ytsteer::Engine::score_probe("301", 7), '1');
     CHECK_EQ(ytsteer::Engine::score_probe("404", 28), '1');
     CHECK_EQ(ytsteer::Engine::score_probe("000", 1), 'u');
+}
+
+void test_classify_result(TestContext& ctx) {
+    CHECK_EQ(ytsteer::Engine::classify_result('0', '0'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('0', 'u'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('u', '0'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('u', 'u'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('0', '1'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('1', '0'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('1', 'u'), "u");
+    CHECK_EQ(ytsteer::Engine::classify_result('1', '1'), "bad");
+}
+
+void test_engine_classify(TestContext& ctx) {
+    TempDir dir;
+    ytsteer::Config cfg;
+    cfg.state_path = dir.file("state");
+    cfg.ipmap_path = dir.file("ipmap");
+    cfg.bad_path = dir.file("bad");
+    cfg.log_path = dir.file("log");
+    cfg.tmp_dir = dir.path();
+    cfg.pending_path = dir.file("pending");
+    cfg.frontend_state_path = dir.file("frontend");
+    cfg.frontend_fails_path = dir.file("frontend.fails");
+    cfg.dnsmasq_conf_path = dir.file("dnsmasq.conf");
+    cfg.nft_bin = dir.file("missing-nft");
+    cfg.classify_timeout = 0.05;
+    write_text(cfg.state_path,
+               "wan 203.0.113.7\n"
+               "ts 1700000000\n"
+               "51200 0 ok\n");
+
+    ytsteer::Logger log(cfg.log_path);
+    ytsteer::Nft nft(cfg);
+    FakeCurlClient timeout_curl(FakeCurlClient::Mode::Timeout);
+    ytsteer::Frontend frontend(cfg, log, nft, timeout_curl);
+    ytsteer::Engine timeout_engine(cfg, log, nft, timeout_curl, frontend);
+    CHECK_EQ(timeout_engine.classify_ip("192.0.2.1"), "u");
+
+    FakeCurlClient bit0_curl(FakeCurlClient::Mode::Bit0Ok);
+    ytsteer::Engine bit0_engine(cfg, log, nft, bit0_curl, frontend);
+    CHECK_EQ(bit0_engine.classify_ip("192.0.2.1"), "0");
+
+    FakeCurlClient bit1_curl(FakeCurlClient::Mode::Bit1Ok);
+    ytsteer::Engine bit1_engine(cfg, log, nft, bit1_curl, frontend);
+    CHECK_EQ(bit1_engine.classify_ip("192.0.2.1"), "1");
 }
 
 void test_extract_ipv4(TestContext& ctx) {
@@ -1503,9 +1576,11 @@ int main() {
     test_frontend_state(ctx);
     test_dnsmasq_transform(ctx);
     test_score_probe(ctx);
+    test_classify_result(ctx);
     test_extract_ipv4(ctx);
     test_engine_pick_pair(ctx);
     test_engine_bit_pass(ctx);
+    test_engine_classify(ctx);
     test_nft_apply_rules(ctx);
     test_nft_snapshot(ctx);
     test_config_from_env(ctx);

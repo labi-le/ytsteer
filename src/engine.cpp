@@ -219,6 +219,13 @@ char Engine::score_probe(const std::string& http_code, int curl_exit_code) {
     return '1';
 }
 
+std::string Engine::classify_result(char v0, char v1) {
+    // score_probe reports timeouts as '0'; an unconfirmed bit leaves the edge unavailable, not bad.
+    if (v0 == '0' || v1 == '0' || v0 == 'u' || v1 == 'u')
+        return "u";
+    return "bad";
+}
+
 char Engine::bit_pass(const std::string& ip,
                       int block,
                       int bit,
@@ -289,8 +296,6 @@ std::string Engine::classify_ip(const std::string& ip) const {
         char v = 'u';
         if (!should_stop())
             v = bit_pass(ip, block, 0, slot, cfg_.classify_timeout, &cancel);
-        if (v == 0)
-            v = 'u';
         res0.store(v);
         done0.store(true);
     });
@@ -298,8 +303,6 @@ std::string Engine::classify_ip(const std::string& ip) const {
         char v = 'u';
         if (!should_stop())
             v = bit_pass(ip, block, 1, slot, cfg_.classify_timeout, &cancel);
-        if (v == 0)
-            v = 'u';
         res1.store(v);
         done1.store(true);
     });
@@ -328,15 +331,20 @@ std::string Engine::classify_ip(const std::string& ip) const {
     if (should_stop())
         return "u";
 
+    const char v0 = res0.load();
+    const char v1 = res1.load();
+    if (winner < 0) {
+        // The poll loop can observe done flags after a bit result was stored; settle a lone '1'.
+        if (v0 == '1' && v1 != '1')
+            winner = 0;
+        else if (v1 == '1' && v0 != '1')
+            winner = 1;
+    }
     if (winner >= 0) {
         const std::string result(1, static_cast<char>('0' + (winner ^ g)));
         return result;
     }
-    const char v0 = res0.load();
-    const char v1 = res1.load();
-    if (v0 == 0 || v1 == 0 || v0 == 'u' || v1 == 'u')
-        return "u";
-    return "bad";
+    return classify_result(v0, v1);
 }
 
 void Engine::ensure_table() {
