@@ -182,6 +182,9 @@ std::string runtime_base(const ytsteer::Config& cfg) {
 ytsteer::Config copy_config(const ytsteer::Config& cfg) {
     return cfg;
 }
+
+// Both bit probes can time out together on a transient delay; retry on another slot before bad.
+constexpr int kClassifyAttempts = 2;
 }  // namespace
 
 namespace ytsteer {
@@ -294,59 +297,69 @@ std::string Engine::classify_ip(const std::string& ip) const {
     const int g = pair->second;
     const int oct = last_octet(ip);
     const int64_t raw_slot = (static_cast<int64_t>(oct) * 7 + epoch_now()) % 32;
-    const int slot = static_cast<int>(raw_slot < 0 ? raw_slot + 32 : raw_slot);
+    const int base_slot = static_cast<int>(raw_slot < 0 ? raw_slot + 32 : raw_slot);
+    const double wait_budget = std::max(0.2, cfg_.classify_timeout + 1.0);
+    const int max_polls = static_cast<int>(wait_budget / 0.05) + 1;
 
-    std::atomic<char> res0{0};
-    std::atomic<char> res1{0};
-    std::atomic<bool> done0{false};
-    std::atomic<bool> done1{false};
-    std::atomic<bool> cancel{false};
-
-    std::thread t0([&]() {
-        char v = 'u';
-        if (!should_stop())
-            v = bit_pass(ip, block, 0, slot, cfg_.classify_timeout, &cancel);
-        res0.store(v);
-        done0.store(true);
-    });
-    std::thread t1([&]() {
-        char v = 'u';
-        if (!should_stop())
-            v = bit_pass(ip, block, 1, slot, cfg_.classify_timeout, &cancel);
-        res1.store(v);
-        done1.store(true);
-    });
-
-    int winner = -1;
-    for (int i = 0; i < 80; ++i) {
+    for (int attempt = 0; attempt < kClassifyAttempts; ++attempt) {
         if (should_stop())
-            break;
-        const bool d0 = done0.load();
-        const bool d1 = done1.load();
-        if (d0 && res0.load() == '1') {
-            winner = 0;
-            break;
-        }
-        if (d1 && res1.load() == '1') {
-            winner = 1;
-            break;
-        }
-        if (d0 && d1)
-            break;
-        sleep_seconds(0.05);
-    }
+            return "u";
+        const int slot = (base_slot + attempt * 8) % 32;
+        std::atomic<char> res0{'u'};
+        std::atomic<char> res1{'u'};
+        std::atomic<bool> done0{false};
+        std::atomic<bool> done1{false};
+        std::atomic<bool> cancel{false};
 
-    cancel.store(true);
-    t0.join();
-    t1.join();
-    if (should_stop())
-        return "u";
+        std::thread t0([&]() {
+            char v = 'u';
+            if (!should_stop())
+                v = bit_pass(ip, block, 0, slot, cfg_.classify_timeout, &cancel);
+            res0.store(v);
+            done0.store(true);
+        });
+        std::thread t1([&]() {
+            char v = 'u';
+            if (!should_stop())
+                v = bit_pass(ip, block, 1, slot, cfg_.classify_timeout, &cancel);
+            res1.store(v);
+            done1.store(true);
+        });
 
-    if (winner >= 0) {
-        const std::string result(1, static_cast<char>('0' + (winner ^ g)));
-        return result;
+        int winner = -1;
+        for (int i = 0; i < max_polls; ++i) {
+            if (should_stop())
+                break;
+            const bool d0 = done0.load();
+            const bool d1 = done1.load();
+            if (d0 && res0.load() == '1') {
+                winner = 0;
+                break;
+            }
+            if (d1 && res1.load() == '1') {
+                winner = 1;
+                break;
+            }
+            if (d0 && d1)
+                break;
+            sleep_seconds(0.05);
+        }
+
+        cancel.store(true);
+        t0.join();
+        t1.join();
+        if (should_stop())
+            return "u";
+
+        if (winner >= 0) {
+            const std::string result(1, static_cast<char>('0' + (winner ^ g)));
+            return result;
+        }
+        const std::string result = classify_result(res0.load(), res1.load(), g);
+        if (result != "bad")
+            return result;
     }
-    return classify_result(res0.load(), res1.load(), g);
+    return "bad";
 }
 
 void Engine::ensure_table() {
@@ -599,6 +612,7 @@ void Engine::discover_inner(int) {
         if (c) {
             const std::string cstr = std::to_string(*c);
             nft_.add_element(join_parts({"ytp", cstr}), ip);
+            bad_clear(cfg_.bad_path, ip);
             log_.write(join_parts({"restore ip=", ip, " class=", cstr}));
             continue;
         }
@@ -665,6 +679,7 @@ void Engine::discover_inner(int) {
             nft_.add_element(join_parts({"ytp", c}), r.ip);
             const int cls = c[0] - '0';
             ipmap_append(cfg_.ipmap_path, r.ip, cls, epoch_now());
+            bad_clear(cfg_.bad_path, r.ip);
             log_.write(join_parts({"classify ip=", r.ip, " class=", c, " t=", t}));
         }
     }

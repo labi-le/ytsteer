@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <netinet/in.h>
 #include <optional>
 #include <sstream>
@@ -164,7 +165,14 @@ private:
 
 class FakeCurlClient : public ytsteer::CurlClient {
 public:
-    enum class Mode { Timeout, Unavailable, Bit0Ok, Bit1Ok };
+    enum class Mode {
+        Timeout,
+        Unavailable,
+        Bit0Ok,
+        Bit1Ok,
+        TimeoutThenBit0Ok,
+        TimeoutThenBit1Ok,
+    };
     explicit FakeCurlClient(Mode mode) : mode_(mode) {}
 
     ytsteer::ProbeOutcome probe(const ytsteer::Config&,
@@ -172,21 +180,42 @@ public:
                                 int local_port,
                                 double,
                                 const std::atomic<bool>* = nullptr) const override {
+        const int call = calls_.fetch_add(1) + 1;
+        {
+            const std::scoped_lock lock(ports_mutex_);
+            ports_.push_back(local_port);
+        }
+        Mode mode = mode_;
+        if ((mode_ == Mode::TimeoutThenBit0Ok || mode_ == Mode::TimeoutThenBit1Ok) && call > 2) {
+            mode = mode_ == Mode::TimeoutThenBit0Ok ? Mode::Bit0Ok : Mode::Bit1Ok;
+        }
         ytsteer::ProbeOutcome outcome;
         const int bit = ((local_port - 51200) % 8) < 4 ? 0 : 1;
-        const bool ok = (mode_ == Mode::Bit0Ok && bit == 0)
-                        || (mode_ == Mode::Bit1Ok && bit == 1);
+        const bool ok = (mode == Mode::Bit0Ok && bit == 0)
+                        || (mode == Mode::Bit1Ok && bit == 1);
         if (ok) {
             outcome.http_code = "200";
         } else {
             outcome.http_code = "000";
-            outcome.exit_code = mode_ == Mode::Unavailable ? 7 : 28;
+            outcome.exit_code = mode == Mode::Unavailable ? 7 : 28;
         }
         return outcome;
     }
 
+    [[nodiscard]] int calls() const {
+        return calls_.load();
+    }
+
+    [[nodiscard]] std::vector<int> ports() const {
+        const std::scoped_lock lock(ports_mutex_);
+        return ports_;
+    }
+
 private:
     Mode mode_;
+    mutable std::atomic<int> calls_{0};
+    mutable std::mutex ports_mutex_;
+    mutable std::vector<int> ports_;
 };
 
 bool path_exists(const std::string& path) {
@@ -504,18 +533,18 @@ void test_bad_strike(TestContext& ctx) {
     CHECK_EQ(read_text(missing), "203.0.113.5 12345\n"s);
 
     const std::string fresh_path = dir.file("bad-fresh");
-    const std::string fresh_content = "198.51.100.1 41\n198.51.100.2 0\n";
+    const std::string fresh_content = "198.51.100.1 99\n198.51.100.2 0\n";
     write_text(fresh_path, fresh_content);
     CHECK_EQ(ytsteer::bad_strike(fresh_path, "198.51.100.1", 100), false);
     CHECK_EQ(read_text(fresh_path), fresh_content);
 
-    const std::string sixty_path = dir.file("bad-sixty");
-    write_text(sixty_path,
-               "198.51.100.1 40\n"
-               "198.51.100.2 10\n"
+    const std::string backoff_path = dir.file("bad-backoff");
+    write_text(backoff_path,
+               "198.51.100.1 98\n"
+               "198.51.100.2 90\n"
                "198.51.100.1 90\n");
-    CHECK_EQ(ytsteer::bad_strike(sixty_path, "198.51.100.1", 100), true);
-    CHECK_EQ(read_text(sixty_path), "198.51.100.2 10\n"s);
+    CHECK_EQ(ytsteer::bad_strike(backoff_path, "198.51.100.1", 100), true);
+    CHECK_EQ(read_text(backoff_path), "198.51.100.2 90\n"s);
 
     const std::string almost_sixhundred_path = dir.file("bad-599");
     write_text(almost_sixhundred_path, "192.0.2.9 401\n192.0.2.10 0\n");
@@ -537,6 +566,21 @@ void test_bad_strike(TestContext& ctx) {
              "198.51.100.1 1000\n");
 }
 
+void test_bad_clear(TestContext& ctx) {
+    TempDir dir;
+
+    const std::string missing = dir.file("bad-clear-missing");
+    ytsteer::bad_clear(missing, "203.0.113.5");
+    CHECK(!path_exists(missing));
+
+    const std::string path = dir.file("bad-clear");
+    write_text(path, "198.51.100.1 41\n198.51.100.2 40\n");
+    ytsteer::bad_clear(path, "198.51.100.1");
+    CHECK_EQ(read_text(path), "198.51.100.2 40\n"s);
+    ytsteer::bad_clear(path, "198.51.100.9");
+    CHECK_EQ(read_text(path), "198.51.100.2 40\n"s);
+}
+
 void test_bad_hold_ips(TestContext& ctx) {
     TempDir dir;
 
@@ -544,20 +588,20 @@ void test_bad_hold_ips(TestContext& ctx) {
 
     const std::string path = dir.file("bad-hold");
     write_text(path,
-               "198.51.100.1 41\n"
-               "198.51.100.2 40\n"
+               "198.51.100.1 99\n"
+               "198.51.100.2 97\n"
                "198.51.100.3 100\n"
                "198.51.100.4 101\n"
                "badline\n"
                "198.51.100.5 x\n"
-               "198.51.100.1 50\n");
+               "198.51.100.1 98\n");
     const std::vector<std::string> held = ytsteer::bad_hold_ips(path, 100);
     CHECK_EQ(held.size(), static_cast<std::size_t>(2));
     if (held.size() == static_cast<std::size_t>(2)) {
         CHECK_EQ(held[0], "198.51.100.1");
         CHECK_EQ(held[1], "198.51.100.3");
     }
-    CHECK(ytsteer::bad_hold_ips(path, 161).empty());
+    CHECK(ytsteer::bad_hold_ips(path, 103).empty());
 }
 
 void test_frontend_state(TestContext& ctx) {
@@ -733,22 +777,150 @@ void test_engine_classify(TestContext& ctx) {
 
     ytsteer::Logger log(cfg.log_path);
     ytsteer::Nft nft(cfg);
+    const auto classify = [&](FakeCurlClient& curl) {
+        ytsteer::Frontend frontend(cfg, log, nft, curl);
+        ytsteer::Engine engine(cfg, log, nft, curl, frontend);
+        return engine.classify_ip("192.0.2.1");
+    };
+
     FakeCurlClient timeout_curl(FakeCurlClient::Mode::Timeout);
-    ytsteer::Frontend frontend(cfg, log, nft, timeout_curl);
-    ytsteer::Engine timeout_engine(cfg, log, nft, timeout_curl, frontend);
-    CHECK_EQ(timeout_engine.classify_ip("192.0.2.1"), "bad");
+    CHECK_EQ(classify(timeout_curl), "bad");
+    CHECK(timeout_curl.calls() >= 4);
+
+    FakeCurlClient transient0_curl(FakeCurlClient::Mode::TimeoutThenBit0Ok);
+    CHECK_EQ(classify(transient0_curl), "0");
+    CHECK(transient0_curl.calls() >= 3);
+    std::vector<int> ports = transient0_curl.ports();
+    std::sort(ports.begin(), ports.end());
+    ports.erase(std::unique(ports.begin(), ports.end()), ports.end());
+    CHECK(ports.size() >= static_cast<std::size_t>(3));
+
+    FakeCurlClient transient1_curl(FakeCurlClient::Mode::TimeoutThenBit1Ok);
+    CHECK_EQ(classify(transient1_curl), "1");
+    CHECK(transient1_curl.calls() >= 3);
 
     FakeCurlClient unavailable_curl(FakeCurlClient::Mode::Unavailable);
-    ytsteer::Engine unavailable_engine(cfg, log, nft, unavailable_curl, frontend);
-    CHECK_EQ(unavailable_engine.classify_ip("192.0.2.1"), "u");
+    CHECK_EQ(classify(unavailable_curl), "u");
 
     FakeCurlClient bit0_curl(FakeCurlClient::Mode::Bit0Ok);
-    ytsteer::Engine bit0_engine(cfg, log, nft, bit0_curl, frontend);
-    CHECK_EQ(bit0_engine.classify_ip("192.0.2.1"), "0");
+    CHECK_EQ(classify(bit0_curl), "0");
 
     FakeCurlClient bit1_curl(FakeCurlClient::Mode::Bit1Ok);
-    ytsteer::Engine bit1_engine(cfg, log, nft, bit1_curl, frontend);
-    CHECK_EQ(bit1_engine.classify_ip("192.0.2.1"), "1");
+    CHECK_EQ(classify(bit1_curl), "1");
+}
+
+void test_engine_discover_classify(TestContext& ctx) {
+    TempDir dir;
+    const std::string nft_log = dir.file("nft.log");
+    const std::string script_path = dir.file("fake-nft");
+    const std::string table_output =
+        "table inet ytest {\n"
+        "\tset yt4 {\n"
+        "\t\ttype ipv4_addr\n"
+        "\t\tflags timeout\n"
+        "\t\telements = { 198.51.100.20 }\n"
+        "\t}\n"
+        "\tset ytp0 {\n"
+        "\t\telements = { }\n"
+        "\t}\n"
+        "\tset ytp1 {\n"
+        "\t\telements = { }\n"
+        "\t}\n"
+        "\tset ytbad {\n"
+        "\t\telements = { }\n"
+        "\t}\n"
+        "}\n";
+
+    std::string script = "#!/bin/sh\n";
+    script += "printf '%s\\n' \"$@\" >> '";
+    script += nft_log;
+    script += "'\n";
+    script += "if [ \"$1\" = \"list\" ] && [ \"$2\" = \"table\" ]; then\n";
+    script += "cat <<'EOF'\n";
+    script += table_output;
+    script += "EOF\n";
+    script += "fi\n";
+    script += "exit 0\n";
+    write_text(script_path, script);
+    make_executable(ctx, script_path);
+
+    ytsteer::Config cfg;
+    cfg.state_path = dir.file("state");
+    cfg.ipmap_path = dir.file("ipmap");
+    cfg.bad_path = dir.file("bad");
+    cfg.log_path = dir.file("log");
+    cfg.tmp_dir = dir.path();
+    cfg.pending_path = dir.file("pending");
+    cfg.frontend_state_path = dir.file("frontend");
+    cfg.frontend_fails_path = dir.file("frontend.fails");
+    cfg.dnsmasq_conf_path = dir.file("dnsmasq.conf");
+    cfg.nft_bin = script_path;
+    cfg.table = "ytest";
+    cfg.classify_timeout = 0.05;
+    write_text(cfg.state_path,
+               "wan 203.0.113.7\n"
+               "ts 1700000000\n"
+               "51200 0 ok\n");
+
+    ytsteer::Logger log(cfg.log_path);
+    ytsteer::Nft nft(cfg);
+    {
+        FakeCurlClient curl(FakeCurlClient::Mode::TimeoutThenBit0Ok);
+        ytsteer::Frontend frontend(cfg, log, nft, curl);
+        ytsteer::Engine engine(cfg, log, nft, curl, frontend);
+        engine.discover(0);
+        CHECK(read_text(cfg.log_path).find("classify ip=198.51.100.20 class=0")
+              != std::string::npos);
+        CHECK(!path_exists(cfg.bad_path));
+        CHECK(read_text(nft_log).find("add\nelement\ninet\nytest\nytp0\n{ 198.51.100.20 }\n")
+              != std::string::npos);
+        CHECK(read_text(nft_log).find("ytbad") == std::string::npos);
+    }
+
+    write_text(cfg.ipmap_path, "");
+    write_text(cfg.log_path, "");
+    write_text(nft_log, "");
+    {
+        FakeCurlClient curl(FakeCurlClient::Mode::Timeout);
+        ytsteer::Frontend frontend(cfg, log, nft, curl);
+        ytsteer::Engine engine(cfg, log, nft, curl, frontend);
+        engine.discover(0);
+        CHECK(read_text(cfg.log_path).find("failed (retry)") != std::string::npos);
+        CHECK(path_exists(cfg.bad_path));
+        const int first_calls = curl.calls();
+        CHECK(first_calls >= 4);
+        CHECK(read_text(nft_log).find("ytbad") == std::string::npos);
+
+        write_text(cfg.log_path, "");
+        engine.discover(0);
+        CHECK(curl.calls() == first_calls);
+        CHECK(read_text(cfg.log_path).find("classify") == std::string::npos);
+
+        write_text(cfg.bad_path,
+                   "198.51.100.20 " + std::to_string(ytsteer::epoch_now() - 5) + "\n");
+        write_text(cfg.log_path, "");
+        write_text(nft_log, "");
+        engine.discover(0);
+        CHECK(read_text(cfg.log_path).find("classify ip=198.51.100.20 failed t=")
+              != std::string::npos);
+        CHECK(read_text(cfg.log_path).find("failed (retry)") == std::string::npos);
+        CHECK(read_text(nft_log).find("add\nelement\ninet\nytest\nytbad\n{ 198.51.100.20 }\n")
+              != std::string::npos);
+    }
+
+    write_text(cfg.bad_path, "");
+    write_text(cfg.log_path, "");
+    write_text(nft_log, "");
+    {
+        FakeCurlClient curl(FakeCurlClient::Mode::Unavailable);
+        ytsteer::Frontend frontend(cfg, log, nft, curl);
+        ytsteer::Engine engine(cfg, log, nft, curl, frontend);
+        engine.discover(0);
+        CHECK(read_text(cfg.log_path).find("classify ip=198.51.100.20 unavailable")
+              != std::string::npos);
+        CHECK(read_text(cfg.bad_path).empty());
+        CHECK(read_text(nft_log).find("ytbad") == std::string::npos);
+    }
 }
 
 void test_extract_ipv4(TestContext& ctx) {
@@ -1106,7 +1278,7 @@ void test_config_from_env(TestContext& ctx) {
     CHECK_EQ(defaults.wan_if, "wan"s);
     CHECK_EQ(defaults.sni, "steer.googlevideo.com"s);
     CHECK_EQ(defaults.probe_timeout, 2.0);
-    CHECK_EQ(defaults.classify_timeout, 1.0);
+    CHECK_EQ(defaults.classify_timeout, 2.0);
     CHECK_EQ(static_cast<int>(defaults.blocks.size()), 16);
     CHECK_EQ(defaults.blocks.front(), 51200);
     CHECK_EQ(defaults.blocks.back(), 52160);
@@ -1581,6 +1753,7 @@ int main() {
     test_state_helpers(ctx);
     test_ipmap(ctx);
     test_bad_strike(ctx);
+    test_bad_clear(ctx);
     test_bad_hold_ips(ctx);
     test_frontend_state(ctx);
     test_dnsmasq_transform(ctx);
@@ -1590,6 +1763,7 @@ int main() {
     test_engine_pick_pair(ctx);
     test_engine_bit_pass(ctx);
     test_engine_classify(ctx);
+    test_engine_discover_classify(ctx);
     test_nft_apply_rules(ctx);
     test_nft_snapshot(ctx);
     test_config_from_env(ctx);
