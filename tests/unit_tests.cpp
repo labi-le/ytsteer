@@ -510,6 +510,29 @@ void test_bad_strike(TestContext& ctx) {
              "198.51.100.1 1000\n");
 }
 
+void test_bad_hold_ips(TestContext& ctx) {
+    TempDir dir;
+
+    CHECK(ytsteer::bad_hold_ips(dir.file("missing"), 100).empty());
+
+    const std::string path = dir.file("bad-hold");
+    write_text(path,
+               "198.51.100.1 41\n"
+               "198.51.100.2 40\n"
+               "198.51.100.3 100\n"
+               "198.51.100.4 101\n"
+               "badline\n"
+               "198.51.100.5 x\n"
+               "198.51.100.1 50\n");
+    const std::vector<std::string> held = ytsteer::bad_hold_ips(path, 100);
+    CHECK_EQ(held.size(), static_cast<std::size_t>(2));
+    if (held.size() == static_cast<std::size_t>(2)) {
+        CHECK_EQ(held[0], "198.51.100.1");
+        CHECK_EQ(held[1], "198.51.100.3");
+    }
+    CHECK(ytsteer::bad_hold_ips(path, 161).empty());
+}
+
 void test_frontend_state(TestContext& ctx) {
     TempDir dir;
     const std::string current_path = dir.file("frontend");
@@ -1460,6 +1483,13 @@ void test_engine_discover_restore(TestContext& ctx) {
     CHECK(nft_text.find("list\ntable\ninet\nytest\n") != std::string::npos);
     CHECK(nft_text.find("add\nelement\ninet\nytest\nytp0\n{ 198.51.100.10 }\n")
           != std::string::npos);
+
+    write_text(cfg.ipmap_path, "");
+    write_text(cfg.bad_path,
+               "198.51.100.10 " + std::to_string(ytsteer::epoch_now()) + "\n");
+    write_text(cfg.log_path, "");
+    engine.discover(0);
+    CHECK(read_text(cfg.log_path).find("classify ip=198.51.100.10") == std::string::npos);
 }
 
 }  // namespace
@@ -1469,6 +1499,7 @@ int main() {
     test_state_helpers(ctx);
     test_ipmap(ctx);
     test_bad_strike(ctx);
+    test_bad_hold_ips(ctx);
     test_frontend_state(ctx);
     test_dnsmasq_transform(ctx);
     test_score_probe(ctx);

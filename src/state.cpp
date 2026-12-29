@@ -576,6 +576,33 @@ void ipmap_prune(const std::string& path, int64_t now) {
     (void)write_file_atomic(path, join_lines(out));
 }
 
+std::vector<std::string> bad_hold_ips(const std::string& path, int64_t now) {
+    const std::scoped_lock lock(state_mutex());
+    std::vector<std::string> held;
+    std::string data;
+    if (!read_file(path, data)) {
+        return held;
+    }
+    for (const std::string& line : split_lines(data)) {
+        const std::vector<std::string> fields = split_fields(line);
+        if (fields.size() < 2) {
+            continue;
+        }
+        int64_t ts = 0;
+        if (!parse_int64(fields.at(1), ts)) {
+            continue;
+        }
+        const double age = elapsed_seconds(now, ts);
+        if (age < 0.0 || age >= 60.0) {
+            continue;
+        }
+        if (std::ranges::find(held, fields.at(0)) == held.end()) {
+            held.push_back(fields.at(0));
+        }
+    }
+    return held;
+}
+
 bool bad_strike(const std::string& path, const std::string& ip, int64_t now) {
     const std::scoped_lock lock(state_mutex());
     std::string data;

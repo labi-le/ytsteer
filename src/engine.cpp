@@ -566,6 +566,8 @@ void Engine::discover_inner(int) {
         return;
     if (snap.yt4.empty())
         return;
+    const int64_t now = epoch_now();
+    const std::vector<std::string> held = bad_hold_ips(cfg_.bad_path, now);
     std::vector<std::string> known;
     known.reserve(snap.ytp0.size() + snap.ytp1.size() + snap.ytbad.size());
     for (const std::string& x : snap.ytp0)
@@ -581,7 +583,9 @@ void Engine::discover_inner(int) {
             return;
         if (std::ranges::find(known, ip) != known.end())
             continue;
-        const std::optional<int> c = ipmap_class(cfg_.ipmap_path, ip, epoch_now());
+        if (std::ranges::find(held, ip) != held.end())
+            continue;
+        const std::optional<int> c = ipmap_class(cfg_.ipmap_path, ip, now);
         if (c) {
             const std::string cstr = std::to_string(*c);
             nft_.add_element(join_parts({"ytp", cstr}), ip);
