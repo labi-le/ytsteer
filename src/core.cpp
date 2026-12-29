@@ -177,7 +177,7 @@ std::string trim_last_800_lines(const std::string& content) {
     const size_t target = content.back() == '\n' ? 801 : 800;
     size_t count = 0;
     for (size_t i = content.size(); i > 0; --i) {
-        if (content[i - 1] == '\n') {
+        if (content.at(i - 1) == '\n') {
             ++count;
             if (count == target) {
                 return content.substr(i);
@@ -296,15 +296,15 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
     std::array<int, 2> err_pipe = {-1, -1};
     std::array<int, 2> exec_pipe = {-1, -1};
 
-    auto cleanup_pipes = [&]() {
-        auto cleanup_pair = [](std::array<int, 2>& p) {
-            if (p[0] >= 0) {
-                ::close(p[0]);
-                p[0] = -1;
+    const auto cleanup_pipes = [&]() {
+        const auto cleanup_pair = [](std::array<int, 2>& p) {
+            if (p.at(0) >= 0) {
+                ::close(p.at(0));
+                p.at(0) = -1;
             }
-            if (p[1] >= 0) {
-                ::close(p[1]);
-                p[1] = -1;
+            if (p.at(1) >= 0) {
+                ::close(p.at(1));
+                p.at(1) = -1;
             }
         };
         cleanup_pair(in_pipe);
@@ -333,51 +333,51 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
         return result;
     }
     if (pid == 0) {
-        if (::dup2(in_pipe[0], STDIN_FILENO) < 0) {
+        if (::dup2(in_pipe.at(0), STDIN_FILENO) < 0) {
             _exit(127);
         }
-        if (::dup2(out_pipe[1], STDOUT_FILENO) < 0) {
+        if (::dup2(out_pipe.at(1), STDOUT_FILENO) < 0) {
             _exit(127);
         }
-        if (::dup2(err_pipe[1], STDERR_FILENO) < 0) {
+        if (::dup2(err_pipe.at(1), STDERR_FILENO) < 0) {
             _exit(127);
         }
-        ::close(in_pipe[0]);
-        ::close(in_pipe[1]);
-        ::close(out_pipe[0]);
-        ::close(out_pipe[1]);
-        ::close(err_pipe[0]);
-        ::close(err_pipe[1]);
-        ::close(exec_pipe[0]);
-        ::execvp(argv[0], argv.data());
+        ::close(in_pipe.at(0));
+        ::close(in_pipe.at(1));
+        ::close(out_pipe.at(0));
+        ::close(out_pipe.at(1));
+        ::close(err_pipe.at(0));
+        ::close(err_pipe.at(1));
+        ::close(exec_pipe.at(0));
+        ::execvp(argv.at(0), argv.data());
         const int exec_errno = errno;
-        const ssize_t ignored = ::write(exec_pipe[1], &exec_errno, sizeof(exec_errno));
+        const ssize_t ignored = ::write(exec_pipe.at(1), &exec_errno, sizeof(exec_errno));
         (void)ignored;
         _exit(127);
     }
 
-    ::close(in_pipe[0]);
-    in_pipe[0] = -1;
-    ::close(out_pipe[1]);
-    out_pipe[1] = -1;
-    ::close(err_pipe[1]);
-    err_pipe[1] = -1;
-    ::close(exec_pipe[1]);
-    exec_pipe[1] = -1;
+    ::close(in_pipe.at(0));
+    in_pipe.at(0) = -1;
+    ::close(out_pipe.at(1));
+    out_pipe.at(1) = -1;
+    ::close(err_pipe.at(1));
+    err_pipe.at(1) = -1;
+    ::close(exec_pipe.at(1));
+    exec_pipe.at(1) = -1;
 
     int child_errno = 0;
     ssize_t exec_read = 0;
     do {
-        exec_read = ::read(exec_pipe[0], &child_errno, sizeof(child_errno));
+        exec_read = ::read(exec_pipe.at(0), &child_errno, sizeof(child_errno));
     } while (exec_read < 0 && errno == EINTR);
-    close_fd(exec_pipe[0]);
+    close_fd(exec_pipe.at(0));
     if (std::cmp_equal(exec_read, sizeof(child_errno))) {
         int status = 0;
         while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
         }
-        close_fd(in_pipe[1]);
-        close_fd(out_pipe[0]);
-        close_fd(err_pipe[0]);
+        close_fd(in_pipe.at(1));
+        close_fd(out_pipe.at(0));
+        close_fd(err_pipe.at(0));
         result.started = false;
         result.exit_code = -1;
         return result;
@@ -386,24 +386,28 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
     result.started = true;
 
     if (stdin_data.empty()) {
-        close_fd(in_pipe[1]);
+        close_fd(in_pipe.at(1));
     } else {
-        const int fl = get_status_flags(in_pipe[1]);
+        const int fl = get_status_flags(in_pipe.at(1));
         if (fl >= 0) {
-            set_status_flags(in_pipe[1], fl | O_NONBLOCK);
+            set_status_flags(
+                in_pipe.at(1),
+                static_cast<int>(static_cast<unsigned>(fl) | static_cast<unsigned>(O_NONBLOCK)));
         }
     }
-    for (const int fd : {out_pipe[0], err_pipe[0]}) {
+    for (const int fd : {out_pipe.at(0), err_pipe.at(0)}) {
         const int fl = get_status_flags(fd);
         if (fl >= 0) {
-            set_status_flags(fd, fl | O_NONBLOCK);
+            set_status_flags(
+                fd,
+                static_cast<int>(static_cast<unsigned>(fl) | static_cast<unsigned>(O_NONBLOCK)));
         }
     }
 
     size_t stdin_offset = 0;
-    bool out_open = out_pipe[0] >= 0;
-    bool err_open = err_pipe[0] >= 0;
-    bool in_open = in_pipe[1] >= 0;
+    bool out_open = out_pipe.at(0) >= 0;
+    bool err_open = err_pipe.at(0) >= 0;
+    bool in_open = in_pipe.at(1) >= 0;
     std::array<char, 8192> buffer{};
 
     while (out_open || err_open || in_open) {
@@ -414,21 +418,21 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
         int idx_err = -1;
         if (in_open) {
             idx_in = static_cast<int>(count);
-            fds.at(static_cast<size_t>(count)).fd = in_pipe[1];
+            fds.at(static_cast<size_t>(count)).fd = in_pipe.at(1);
             fds.at(static_cast<size_t>(count)).events = POLLOUT;
             fds.at(static_cast<size_t>(count)).revents = 0;
             ++count;
         }
         if (out_open) {
             idx_out = static_cast<int>(count);
-            fds.at(static_cast<size_t>(count)).fd = out_pipe[0];
+            fds.at(static_cast<size_t>(count)).fd = out_pipe.at(0);
             fds.at(static_cast<size_t>(count)).events = POLLIN;
             fds.at(static_cast<size_t>(count)).revents = 0;
             ++count;
         }
         if (err_open) {
             idx_err = static_cast<int>(count);
-            fds.at(static_cast<size_t>(count)).fd = err_pipe[0];
+            fds.at(static_cast<size_t>(count)).fd = err_pipe.at(0);
             fds.at(static_cast<size_t>(count)).events = POLLIN;
             fds.at(static_cast<size_t>(count)).revents = 0;
             ++count;
@@ -442,33 +446,42 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
         }
         if (idx_in >= 0) {
             const short rev = fds.at(static_cast<size_t>(idx_in)).revents;
-            if (rev & POLLOUT) {
-                const ssize_t written = ::write(in_pipe[1],
+            const auto rev_bits = static_cast<unsigned>(rev);
+            if ((rev_bits & static_cast<unsigned>(POLLOUT)) != 0U) {
+                const ssize_t written = ::write(in_pipe.at(1),
                                                 stdin_data.data() + stdin_offset,
                                                 stdin_data.size() - stdin_offset);
                 if (written > 0) {
                     stdin_offset += static_cast<size_t>(written);
                     if (stdin_offset >= stdin_data.size()) {
-                        close_fd(in_pipe[1]);
+                        close_fd(in_pipe.at(1));
                         in_open = false;
                     }
                 } else if (written < 0 && errno != EAGAIN && errno != EWOULDBLOCK
                            && errno != EINTR) {
-                    close_fd(in_pipe[1]);
+                    close_fd(in_pipe.at(1));
                     in_open = false;
                 }
             }
-            if (in_open && (rev & (POLLERR | POLLHUP | POLLNVAL))) {
-                close_fd(in_pipe[1]);
+            if (in_open
+                && (rev_bits
+                    & (static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLHUP)
+                       | static_cast<unsigned>(POLLNVAL)))
+                       != 0U) {
+                close_fd(in_pipe.at(1));
                 in_open = false;
             }
         }
-        auto drain = [&](int fd, int idx, bool& open, std::string& target) {
+        const auto drain = [&](int fd, int idx, bool& open, std::string& target) {
             if (idx < 0) {
                 return;
             }
             const short rev = fds.at(static_cast<size_t>(idx)).revents;
-            if (!(rev & (POLLIN | POLLHUP | POLLERR | POLLNVAL))) {
+            const auto rev_bits = static_cast<unsigned>(rev);
+            if ((rev_bits
+                 & (static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP)
+                    | static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLNVAL)))
+                == 0U) {
                 return;
             }
             for (;;) {
@@ -493,13 +506,13 @@ CommandResult run_command(const std::vector<std::string>& args, const std::strin
                 return;
             }
         };
-        drain(out_pipe[0], idx_out, out_open, result.out);
-        drain(err_pipe[0], idx_err, err_open, result.err);
+        drain(out_pipe.at(0), idx_out, out_open, result.out);
+        drain(err_pipe.at(0), idx_err, err_open, result.err);
     }
 
-    close_fd(in_pipe[1]);
-    close_fd(out_pipe[0]);
-    close_fd(err_pipe[0]);
+    close_fd(in_pipe.at(1));
+    close_fd(out_pipe.at(0));
+    close_fd(err_pipe.at(0));
 
     int status = 0;
     pid_t waited = 0;

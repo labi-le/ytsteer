@@ -861,19 +861,19 @@ void test_engine_discover_classify(TestContext& ctx) {
                "wan 203.0.113.7\n"
                "ts 1700000000\n"
                "51200 0 ok\n");
+    write_text(cfg.bad_path,
+               "198.51.100.20 " + std::to_string(ytsteer::epoch_now() - 5) + "\n");
 
     ytsteer::Logger log(cfg.log_path);
     ytsteer::Nft nft(cfg);
     {
-        write_text(cfg.bad_path,
-                   "198.51.100.20 " + std::to_string(ytsteer::epoch_now() - 5) + "\n");
         FakeCurlClient curl(FakeCurlClient::Mode::TimeoutThenBit0Ok);
         ytsteer::Frontend frontend(cfg, log, nft, curl);
         ytsteer::Engine engine(cfg, log, nft, curl, frontend);
         engine.discover(0);
         CHECK(read_text(cfg.log_path).find("classify ip=198.51.100.20 class=0")
               != std::string::npos);
-        CHECK(read_text(cfg.bad_path).find("198.51.100.20") == std::string::npos);
+        CHECK(read_text(cfg.bad_path).empty());
         CHECK(read_text(nft_log).find("add\nelement\ninet\nytest\nytp0\n{ 198.51.100.20 }\n")
               != std::string::npos);
         CHECK(read_text(nft_log).find("ytbad") == std::string::npos);
@@ -1737,7 +1737,7 @@ void test_engine_discover_restore(TestContext& ctx) {
 
     const std::string log_text = read_text(cfg.log_path);
     CHECK(log_text.find("restore ip=198.51.100.10 class=0") != std::string::npos);
-    CHECK(read_text(cfg.bad_path).find("198.51.100.10") == std::string::npos);
+    CHECK(read_text(cfg.bad_path).empty());
     const std::string nft_text = read_text(nft_log);
     CHECK(nft_text.find("list\ntable\ninet\nytest\n") != std::string::npos);
     CHECK(nft_text.find("add\nelement\ninet\nytest\nytp0\n{ 198.51.100.10 }\n")

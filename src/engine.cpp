@@ -71,10 +71,12 @@ std::vector<std::string> split_ws(const std::string& s) {
     std::vector<std::string> out;
     std::size_t i = 0;
     while (i < s.size()) {
-        while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n'))
+        while (i < s.size()
+               && (s.at(i) == ' ' || s.at(i) == '\t' || s.at(i) == '\r' || s.at(i) == '\n'))
             ++i;
         std::size_t j = i;
-        while (j < s.size() && s[j] != ' ' && s[j] != '\t' && s[j] != '\r' && s[j] != '\n')
+        while (j < s.size() && s.at(j) != ' ' && s.at(j) != '\t' && s.at(j) != '\r'
+               && s.at(j) != '\n')
             ++j;
         if (j > i)
             out.push_back(s.substr(i, j - i));
@@ -140,7 +142,7 @@ bool valid_ipv4(const std::string& s) {
             return false;
         int v = 0;
         for (std::size_t k = i; k < end; ++k) {
-            const char c = s[k];
+            const char c = s.at(k);
             if (c < '0' || c > '9')
                 return false;
             v = v * 10 + (c - '0');
@@ -230,7 +232,8 @@ std::string Engine::classify_result(char v0, char v1, int g) {
     else if (v1 == '1')
         winner = 1;
     if (winner >= 0) {
-        const std::string result(1, static_cast<char>('0' + (winner ^ g)));
+        const auto class_bit = static_cast<unsigned>(winner) ^ static_cast<unsigned>(g);
+        const std::string result(1, static_cast<char>('0' + static_cast<char>(class_bit)));
         return result;
     }
     // Both '0' results are a definite negative; 'u' is the only unavailable outcome.
@@ -265,8 +268,8 @@ std::string Engine::wanip() const {
         return "";
     const std::vector<std::string> tok = split_ws(r.out);
     for (std::size_t i = 0; i + 1 < tok.size(); ++i) {
-        if (tok[i] == "src")
-            return tok[i + 1];
+        if (tok.at(i) == "src")
+            return tok.at(i + 1);
     }
     return "";
 }
@@ -281,7 +284,7 @@ std::optional<std::pair<int, int>> Engine::pick_pair(const std::string& ip) cons
     if (mod < 0)
         mod += count;
     const int k = mod + 1;
-    const BlockState& bs = usable[static_cast<std::size_t>(k - 1)];
+    const BlockState& bs = usable.at(static_cast<std::size_t>(k - 1));
     return std::make_pair(bs.block, bs.g);
 }
 
@@ -352,7 +355,8 @@ std::string Engine::classify_ip(const std::string& ip) const {
             return "u";
 
         if (winner >= 0) {
-            const std::string result(1, static_cast<char>('0' + (winner ^ g)));
+            const auto class_bit = static_cast<unsigned>(winner) ^ static_cast<unsigned>(g);
+            const std::string result(1, static_cast<char>('0' + static_cast<char>(class_bit)));
             return result;
         }
         const std::string result = classify_result(res0.load(), res1.load(), g);
@@ -397,17 +401,17 @@ void Engine::restore_ipmap() {
         const std::vector<std::string> tok = split_ws(line);
         if (tok.size() < 3)
             continue;
-        const std::string& ip = tok[0];
+        const std::string& ip = tok.at(0);
         if (!valid_ipv4(ip))
             continue;
-        if (tok[1] != "0" && tok[1] != "1")
+        if (tok.at(1) != "0" && tok.at(1) != "1")
             continue;
         int64_t ts = 0;
-        if (!parse_i64(tok[2], ts))
+        if (!parse_i64(tok.at(2), ts))
             continue;
         if (!(ts > now - 3600))
             continue;
-        const int cls = tok[1][0] - '0';
+        const int cls = tok.at(1).at(0) - '0';
         if ((cls == 0 && !e0.empty()) || (cls == 1 && !e1.empty()))
             continue;
         const auto it = std::ranges::find_if(entries, [&ip](const Entry& e) { return e.ip == ip; });
@@ -489,7 +493,7 @@ bool Engine::learn_g(const std::string& ip, int cls) {
         if (mc < 0) {
             text += std::to_string(b) + " 0 down\n";
         } else {
-            const int g = mc ^ cls;
+            const int g = static_cast<int>(static_cast<unsigned>(mc) ^ static_cast<unsigned>(cls));
             text += std::to_string(b) + " " + std::to_string(g) + " ok\n";
             ++ok;
         }
@@ -642,13 +646,13 @@ void Engine::discover_inner(int) {
     for (int i = 0; i < limit; ++i) {
         if (should_stop())
             break;
-        results[static_cast<std::size_t>(i)].ip = todo[static_cast<std::size_t>(i)];
+        results.at(static_cast<std::size_t>(i)).ip = todo.at(static_cast<std::size_t>(i));
         threads.emplace_back([this, i, &results]() {
             const double t0 = uptime_seconds();
-            const std::string c = classify_ip(results[static_cast<std::size_t>(i)].ip);
+            const std::string c = classify_ip(results.at(static_cast<std::size_t>(i)).ip);
             const double t1 = uptime_seconds();
-            results[static_cast<std::size_t>(i)].cls = c;
-            results[static_cast<std::size_t>(i)].elapsed = t1 - t0;
+            results.at(static_cast<std::size_t>(i)).cls = c;
+            results.at(static_cast<std::size_t>(i)).elapsed = t1 - t0;
         });
     }
     for (std::thread& th : threads)
@@ -677,7 +681,7 @@ void Engine::discover_inner(int) {
             }
         } else {
             nft_.add_element(join_parts({"ytp", c}), r.ip);
-            const int cls = c[0] - '0';
+            const int cls = c.at(0) - '0';
             ipmap_append(cfg_.ipmap_path, r.ip, cls, epoch_now());
             bad_clear(cfg_.bad_path, r.ip);
             log_.write(join_parts({"classify ip=", r.ip, " class=", c, " t=", t}));
@@ -854,7 +858,7 @@ void Engine::refresh(int slot) {
                 return;
             if (c == "0" || c == "1") {
                 nft_.add_element(join_parts({"ytp", c}), ip);
-                ipmap_put(cfg_.ipmap_path, ip, c[0] - '0', epoch_now());
+                ipmap_put(cfg_.ipmap_path, ip, c.at(0) - '0', epoch_now());
                 log_.write(join_parts({"refs dead, new ref=", ip, " class=", c}));
                 return;
             }
@@ -965,16 +969,16 @@ void Engine::watch_events() {
         }
         const pid_t pid = fork();
         if (pid < 0) {
-            close(sv[0]);
-            close(sv[1]);
+            close(sv.at(0));
+            close(sv.at(1));
             sleep_interruptible(2.0);
             continue;
         }
         if (pid == 0) {
-            close(sv[0]);
-            if (dup2(sv[1], STDOUT_FILENO) < 0)
+            close(sv.at(0));
+            if (dup2(sv.at(1), STDOUT_FILENO) < 0)
                 _exit(127);
-            close(sv[1]);
+            close(sv.at(1));
 
             const auto silence_stderr = [] {
                 const int devfd = open("/dev/null", O_WRONLY, 0);
@@ -990,8 +994,8 @@ void Engine::watch_events() {
             execvp(bin.data(), argv.data());
             _exit(127);
         }
-        close(sv[1]);
-        const int rfd = sv[0];
+        close(sv.at(1));
+        const int rfd = sv.at(0);
         const int child = static_cast<int>(pid);
         monitor_pid_.store(child);
         std::string pid_text = std::to_string(static_cast<long long>(pid));
@@ -1013,7 +1017,11 @@ void Engine::watch_events() {
             }
             if (pr == 0)
                 continue;
-            if ((pfd.revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
+            const auto rev_bits = static_cast<unsigned>(pfd.revents);
+            if ((rev_bits
+                 & (static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP)
+                    | static_cast<unsigned>(POLLERR)))
+                != 0U) {
                 for (;;) {
                     std::array<char, 4096> tmp{};
                     const ssize_t r = recv(rfd, tmp.data(), tmp.size(), MSG_DONTWAIT);
