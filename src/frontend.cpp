@@ -22,8 +22,8 @@ bool is_ipv4(const std::string& s) {
         }
         const std::size_t start = pos;
         int value = 0;
-        while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') {
-            value = value * 10 + (s[pos] - '0');
+        while (pos < s.size() && s.at(pos) >= '0' && s.at(pos) <= '9') {
+            value = value * 10 + (s.at(pos) - '0');
             if (value > 255) {
                 return false;
             }
@@ -33,7 +33,7 @@ bool is_ipv4(const std::string& s) {
             return false;
         }
         if (octet < 3) {
-            if (pos >= s.size() || s[pos] != '.') {
+            if (pos >= s.size() || s.at(pos) != '.') {
                 return false;
             }
             ++pos;
@@ -50,11 +50,11 @@ std::vector<std::string> tokens(const std::string& line) {
     std::vector<std::string> out;
     std::size_t i = 0;
     while (i < line.size()) {
-        while (i < line.size() && std::isspace(static_cast<unsigned char>(line[i]))) {
+        while (i < line.size() && std::isspace(static_cast<unsigned char>(line.at(i)))) {
             ++i;
         }
         const std::size_t start = i;
-        while (i < line.size() && !std::isspace(static_cast<unsigned char>(line[i]))) {
+        while (i < line.size() && !std::isspace(static_cast<unsigned char>(line.at(i)))) {
             ++i;
         }
         if (i > start) {
@@ -147,8 +147,8 @@ std::vector<std::string> Frontend::candidates(const std::atomic<bool>* cancel) c
             const std::string line =
                 res.out.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
             std::vector<std::string> toks = tokens(line);
-            if (toks.size() >= 2 && toks[0] == "Address:" && is_ipv4(toks[1])) {
-                found.push_back(toks[1]);
+            if (toks.size() >= 2 && toks.at(0) == "Address:" && is_ipv4(toks.at(1))) {
+                found.push_back(toks.at(1));
             }
             if (nl == std::string::npos) {
                 break;

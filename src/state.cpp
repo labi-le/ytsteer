@@ -40,14 +40,14 @@ std::vector<std::string> split_fields(const std::string& line) {
     std::vector<std::string> fields;
     std::size_t i = 0;
     while (i < line.size()) {
-        while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) {
+        while (i < line.size() && (line.at(i) == ' ' || line.at(i) == '\t')) {
             ++i;
         }
         if (i >= line.size()) {
             break;
         }
         const std::size_t start = i;
-        while (i < line.size() && line[i] != ' ' && line[i] != '\t') {
+        while (i < line.size() && line.at(i) != ' ' && line.at(i) != '\t') {
             ++i;
         }
         fields.push_back(line.substr(start, i - start));
@@ -106,7 +106,7 @@ std::string first_field(const std::vector<std::string>& fields) {
     if (fields.empty()) {
         return {};
     }
-    return fields[0];
+    return fields.at(0);
 }
 
 std::string join_lines(const std::vector<std::string>& lines) {
@@ -157,7 +157,7 @@ bool matches_address_line(const std::string& line, const Config& cfg) {
             continue;
         }
         if (line.compare(prefix_len, host.size(), host) == 0
-            && line[prefix_len + host.size()] == '/') {
+            && line.at(prefix_len + host.size()) == '/') {
             return true;
         }
     }
@@ -185,14 +185,14 @@ std::string first_whitespace_token(const std::string& data) {
     const std::vector<std::string> lines = split_lines(data);
     for (const std::string& line : lines) {
         std::size_t i = 0;
-        while (i < line.size() && is_whitespace(line[i])) {
+        while (i < line.size() && is_whitespace(line.at(i))) {
             ++i;
         }
         if (i >= line.size()) {
             continue;
         }
         const std::size_t start = i;
-        while (i < line.size() && !is_whitespace(line[i])) {
+        while (i < line.size() && !is_whitespace(line.at(i))) {
             ++i;
         }
         return line.substr(start, i - start);
@@ -217,11 +217,11 @@ std::string state_wan(const std::string& path) {
     std::vector<std::string> values;
     for (const std::string& line : split_lines(data)) {
         const std::vector<std::string> fields = split_fields(line);
-        if (fields.empty() || fields[0] != "wan") {
+        if (fields.empty() || fields.at(0) != "wan") {
             continue;
         }
         if (fields.size() >= 2) {
-            values.push_back(fields[1]);
+            values.push_back(fields.at(1));
         } else {
             values.emplace_back();
         }
@@ -234,7 +234,7 @@ std::string state_wan(const std::string& path) {
         if (i > 0) {
             out += '\n';
         }
-        out += values[i];
+        out += values.at(i);
     }
     while (!out.empty() && out.back() == '\n') {
         out.pop_back();
@@ -254,11 +254,11 @@ std::optional<std::string> state_g(const std::string& path, int block) {
             continue;
         }
         int64_t value = 0;
-        if (!parse_int64(fields[0], value) || value != static_cast<int64_t>(block)) {
+        if (!parse_int64(fields.at(0), value) || value != static_cast<int64_t>(block)) {
             continue;
         }
         if (fields.size() >= 2) {
-            return fields[1];
+            return fields.at(1);
         }
         return std::nullopt;
     }
@@ -277,11 +277,11 @@ std::optional<std::string> state_status(const std::string& path, int block) {
             continue;
         }
         int64_t value = 0;
-        if (!parse_int64(fields[0], value) || value != static_cast<int64_t>(block)) {
+        if (!parse_int64(fields.at(0), value) || value != static_cast<int64_t>(block)) {
             continue;
         }
         if (fields.size() >= 3) {
-            return fields[2];
+            return fields.at(2);
         }
         return std::nullopt;
     }
@@ -297,15 +297,15 @@ std::vector<BlockState> state_usable(const std::string& path) {
     }
     for (const std::string& line : split_lines(data)) {
         const std::vector<std::string> fields = split_fields(line);
-        if (fields.empty() || !is_unsigned_digits(fields[0])) {
+        if (fields.empty() || !is_unsigned_digits(fields.at(0))) {
             continue;
         }
-        if (fields.size() < 3 || fields[2] != "ok") {
+        if (fields.size() < 3 || fields.at(2) != "ok") {
             continue;
         }
         BlockState entry{};
-        entry.block = int_from_field(fields[0]);
-        entry.g = int_from_field(fields[1]);
+        entry.block = int_from_field(fields.at(0));
+        entry.g = int_from_field(fields.at(1));
         result.push_back(entry);
     }
     return result;
@@ -320,7 +320,7 @@ int state_blocks_count(const std::string& path) {
     int count = 0;
     for (const std::string& line : split_lines(data)) {
         const std::vector<std::string> fields = split_fields(line);
-        if (!fields.empty() && is_unsigned_digits(fields[0])) {
+        if (!fields.empty() && is_unsigned_digits(fields.at(0))) {
             ++count;
         }
     }
@@ -336,10 +336,10 @@ int state_usable_count(const std::string& path) {
     int count = 0;
     for (const std::string& line : split_lines(data)) {
         const std::vector<std::string> fields = split_fields(line);
-        if (fields.empty() || !is_unsigned_digits(fields[0])) {
+        if (fields.empty() || !is_unsigned_digits(fields.at(0))) {
             continue;
         }
-        if (fields.size() >= 3 && fields[2] == "ok") {
+        if (fields.size() >= 3 && fields.at(2) == "ok") {
             ++count;
         }
     }
@@ -359,7 +359,7 @@ void state_set(const std::string& path, int block, int g, const std::string& sta
         bool matches = false;
         if (!fields.empty()) {
             int64_t value = 0;
-            matches = parse_int64(fields[0], value) && value == static_cast<int64_t>(block);
+            matches = parse_int64(fields.at(0), value) && value == static_cast<int64_t>(block);
         }
         if (matches) {
             out.push_back(replacement);
@@ -380,7 +380,7 @@ void set_state_wan(const std::string& path, const std::string& wan) {
     const std::string replacement = "wan " + wan;
     for (const std::string& line : split_lines(data)) {
         const std::vector<std::string> fields = split_fields(line);
-        if (!fields.empty() && fields[0] == "wan") {
+        if (!fields.empty() && fields.at(0) == "wan") {
             out.push_back(replacement);
         } else {
             out.push_back(line);
@@ -398,18 +398,18 @@ std::optional<int> ipmap_class(const std::string& path, const std::string& ip, i
     std::optional<int> result;
     for (const std::string& line : split_lines(data)) {
         const std::vector<std::string> fields = split_fields(line);
-        if (fields.size() < 3 || fields[0] != ip) {
+        if (fields.size() < 3 || fields.at(0) != ip) {
             continue;
         }
         int64_t ts = 0;
-        if (!parse_int64(fields[2], ts)) {
+        if (!parse_int64(fields.at(2), ts)) {
             continue;
         }
         if (!within_window(now, ts, 7200.0)) {
             continue;
         }
         int64_t cls = 0;
-        if (!parse_int64(fields[1], cls)) {
+        if (!parse_int64(fields.at(1), cls)) {
             continue;
         }
         if (cls < static_cast<int64_t>(INT_MIN) || cls > static_cast<int64_t>(INT_MAX)) {
@@ -484,18 +484,18 @@ std::string ref_ip(const std::string& path, int cls, int64_t now) {
             continue;
         }
         int64_t row_class = 0;
-        if (!parse_int64(fields[1], row_class) || row_class != static_cast<int64_t>(cls)) {
+        if (!parse_int64(fields.at(1), row_class) || row_class != static_cast<int64_t>(cls)) {
             continue;
         }
         int64_t ts = 0;
-        if (!parse_int64(fields[2], ts)) {
+        if (!parse_int64(fields.at(2), ts)) {
             continue;
         }
         if (!within_window(now, ts, 7200.0)) {
             continue;
         }
         if (!have_best || ts >= best_ts) {
-            best_ip = fields[0];
+            best_ip = fields.at(0);
             best_ts = ts;
             have_best = true;
         }
@@ -524,12 +524,12 @@ void ipmap_prune(const std::string& path, int64_t now) {
             continue;
         }
         int64_t ts = 0;
-        if (!parse_int64(fields[2], ts)) {
+        if (!parse_int64(fields.at(2), ts)) {
             continue;
         }
         PruneRow row;
-        row.ip = fields[0];
-        row.cls = fields[1];
+        row.ip = fields.at(0);
+        row.cls = fields.at(1);
         row.ts = ts;
         rows.push_back(row);
         if (!within_window(now, ts, 7200.0)) {
@@ -553,7 +553,7 @@ void ipmap_prune(const std::string& path, int64_t now) {
         }
         std::size_t found = kept.size();
         for (std::size_t i = 0; i < kept.size(); ++i) {
-            if (kept[i].ip == row.ip) {
+            if (kept.at(i).ip == row.ip) {
                 found = i;
                 break;
             }
@@ -562,7 +562,7 @@ void ipmap_prune(const std::string& path, int64_t now) {
             kept.push_back(row);
             continue;
         }
-        PruneRow& existing = kept[found];
+        PruneRow& existing = kept.at(found);
         if (row.ts > existing.ts) {
             existing.cls = row.cls;
             existing.ts = row.ts;
@@ -614,11 +614,11 @@ bool bad_strike(const std::string& path, const std::string& ip, int64_t now) {
     if (exists) {
         for (const std::string& line : split_lines(data)) {
             const std::vector<std::string> fields = split_fields(line);
-            if (fields.size() < 2 || fields[0] != ip) {
+            if (fields.size() < 2 || fields.at(0) != ip) {
                 continue;
             }
             int64_t ts = 0;
-            if (!parse_int64(fields[1], ts)) {
+            if (!parse_int64(fields.at(1), ts)) {
                 continue;
             }
             const double age = elapsed_seconds(now, ts);
@@ -656,7 +656,7 @@ bool bad_strike(const std::string& path, const std::string& ip, int64_t now) {
             continue;
         }
         int64_t ts = 0;
-        if (!parse_int64(fields[1], ts)) {
+        if (!parse_int64(fields.at(1), ts)) {
             continue;
         }
         if (static_cast<double>(ts) > cutoff) {

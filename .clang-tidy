@@ -25,7 +25,6 @@ Checks: >
   -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
-  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -modernize-avoid-c-arrays,
   -modernize-use-trailing-return-type
 WarningsAsErrors: '*'

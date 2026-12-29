@@ -160,7 +160,7 @@ void print_tail(const std::string& content, size_t max_lines) {
     size_t pos = end;
     while (pos > 0) {
         --pos;
-        if (content[pos] == '\n') {
+        if (content.at(pos) == '\n') {
             ++count;
             if (count == max_lines) {
                 start = pos + 1;

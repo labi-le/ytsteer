@@ -46,10 +46,11 @@ int xfer_progress(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
 std::string trim(std::string_view sv) {
     size_t begin = 0;
     size_t end = sv.size();
-    while (begin < end && (sv[begin] == ' ' || sv[begin] == '\t' || sv[begin] == '\r')) {
+    while (begin < end && (sv.at(begin) == ' ' || sv.at(begin) == '\t' || sv.at(begin) == '\r')) {
         ++begin;
     }
-    while (end > begin && (sv[end - 1] == ' ' || sv[end - 1] == '\t' || sv[end - 1] == '\r')) {
+    while (end > begin
+           && (sv.at(end - 1) == ' ' || sv.at(end - 1) == '\t' || sv.at(end - 1) == '\r')) {
         --end;
     }
     return std::string(sv.substr(begin, end - begin));
@@ -90,7 +91,7 @@ void parse_data_ipv4(const std::string& body, std::vector<std::string>& out) {
         bool ok = true;
         for (int part = 0; part < 4; ++part) {
             const size_t digits_start = p;
-            while (p < body.size() && body[p] >= '0' && body[p] <= '9') {
+            while (p < body.size() && body.at(p) >= '0' && body.at(p) <= '9') {
                 ++p;
             }
             if (p == digits_start) {
@@ -98,7 +99,7 @@ void parse_data_ipv4(const std::string& body, std::vector<std::string>& out) {
                 break;
             }
             if (part < 3) {
-                if (p < body.size() && body[p] == '.') {
+                if (p < body.size() && body.at(p) == '.') {
                     ++p;
                 } else {
                     ok = false;
@@ -106,7 +107,7 @@ void parse_data_ipv4(const std::string& body, std::vector<std::string>& out) {
                 }
             }
         }
-        if (ok && p < body.size() && body[p] == '"') {
+        if (ok && p < body.size() && body.at(p) == '"') {
             out.push_back(body.substr(start, p - start));
             pos = p + 1;
         } else {
@@ -416,11 +417,12 @@ bool Nft::snapshot_load(SetSnapshot& snap) const {
         const std::string line = trim(raw);
         if (line.starts_with("set ") && line.find('{') != std::string::npos) {
             size_t k = 4;
-            while (k < line.size() && (line[k] == ' ' || line[k] == '\t')) {
+            while (k < line.size() && (line.at(k) == ' ' || line.at(k) == '\t')) {
                 ++k;
             }
             const size_t name_start = k;
-            while (k < line.size() && line[k] != ' ' && line[k] != '\t' && line[k] != '{') {
+            while (k < line.size() && line.at(k) != ' ' && line.at(k) != '\t'
+                   && line.at(k) != '{') {
                 ++k;
             }
             const std::string name = line.substr(name_start, k - name_start);
@@ -537,7 +539,7 @@ std::vector<std::string> extract_ipv4(const std::string& text) {
     const size_t n = text.size();
     size_t i = 0;
     while (i < n) {
-        if (text[i] < '0' || text[i] > '9') {
+        if (text.at(i) < '0' || text.at(i) > '9') {
             ++i;
             continue;
         }
@@ -547,9 +549,9 @@ std::vector<std::string> extract_ipv4(const std::string& text) {
         for (int part = 0; part < 4; ++part) {
             const size_t digits_start = p;
             long value = 0;
-            while (p < n && text[p] >= '0' && text[p] <= '9') {
+            while (p < n && text.at(p) >= '0' && text.at(p) <= '9') {
                 if (value <= 255) {
-                    value = value * 10 + static_cast<long>(text[p] - '0');
+                    value = value * 10 + static_cast<long>(text.at(p) - '0');
                     if (value > 255) {
                         value = 256;
                     }
@@ -561,7 +563,7 @@ std::vector<std::string> extract_ipv4(const std::string& text) {
                 break;
             }
             if (part < 3) {
-                if (p < n && text[p] == '.') {
+                if (p < n && text.at(p) == '.') {
                     ++p;
                 } else {
                     valid = false;
