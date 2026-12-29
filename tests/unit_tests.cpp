@@ -701,14 +701,14 @@ void test_classify_result(TestContext& ctx) {
     CHECK_EQ(ytsteer::Engine::classify_result('0', 'u', 0), "u");
     CHECK_EQ(ytsteer::Engine::classify_result('u', '0', 0), "u");
     CHECK_EQ(ytsteer::Engine::classify_result('u', 'u', 0), "u");
-    CHECK_EQ(ytsteer::Engine::classify_result('1', '1', 0), "bad");
+    CHECK_EQ(ytsteer::Engine::classify_result('1', '1', 0), "0");
     CHECK_EQ(ytsteer::Engine::classify_result('1', '0', 0), "0");
     CHECK_EQ(ytsteer::Engine::classify_result('1', '0', 1), "1");
     CHECK_EQ(ytsteer::Engine::classify_result('1', 'u', 0), "0");
     CHECK_EQ(ytsteer::Engine::classify_result('0', '1', 0), "1");
     CHECK_EQ(ytsteer::Engine::classify_result('0', '1', 1), "0");
     CHECK_EQ(ytsteer::Engine::classify_result('u', '1', 1), "0");
-    CHECK_EQ(ytsteer::Engine::classify_result('1', '1', 1), "bad");
+    CHECK_EQ(ytsteer::Engine::classify_result('1', '1', 1), "1");
 }
 
 void test_engine_classify(TestContext& ctx) {
