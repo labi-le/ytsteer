@@ -368,6 +368,13 @@ bool Nft::pre_has_numgen() const {
     return result.out.find("numgen") != std::string::npos;
 }
 
+bool Nft::pre_has_quic_reject() const {
+    const std::scoped_lock lock(mutex_);
+    const CommandResult result =
+        run_command({cfg_.nft_bin, "list", "chain", "inet", cfg_.table, "pre"});
+    return result.exit_code == 0 && result.out.find("udp dport 443") != std::string::npos;
+}
+
 std::vector<std::string> Nft::set_ips(const std::string& set_name) const {
     const std::scoped_lock lock(mutex_);
     const CommandResult result =
@@ -523,6 +530,32 @@ bool Nft::apply_rules(const std::string& wan, const std::vector<BlockState>& usa
         }
         ++index;
     }
+
+    const CommandResult result = run_command({cfg_.nft_bin, "-f", "-"}, batch);
+    return result.exit_code == 0;
+}
+
+bool Nft::apply_quic_rules() const {
+    const std::scoped_lock lock(mutex_);
+    const std::string& table = cfg_.table;
+    const std::string& lan_if = cfg_.lan_if;
+    const std::string& lan = cfg_.lan;
+
+    std::string batch;
+    const auto add_line = [&batch](const std::string& line) {
+        batch += line;
+        batch += '\n';
+    };
+
+    add_line("flush chain inet " + table + " pre");
+    add_line("flush chain inet " + table + " post");
+    add_line("flush chain inet " + table + " dnsdelay");
+    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+             + " ip daddr @yt4 udp dport 443 counter reject");
+    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+             + " ip daddr @ytui udp dport 443 counter reject");
+    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+             + " ip daddr @ytui_pin udp dport 443 counter reject with icmp port-unreachable");
 
     const CommandResult result = run_command({cfg_.nft_bin, "-f", "-"}, batch);
     return result.exit_code == 0;

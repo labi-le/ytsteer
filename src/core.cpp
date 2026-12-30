@@ -76,6 +76,24 @@ void set_env_double(const char* name, double& target) {
     }
 }
 
+void set_env_bool(const char* name, bool& target) {
+    const char* v = env_nonempty(name);
+    if (v == nullptr) {
+        return;
+    }
+    std::string lower(v);
+    for (char& ch : lower) {
+        if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+    if (lower == "0" || lower == "false" || lower == "no" || lower == "off") {
+        target = false;
+    } else if (lower == "1" || lower == "true" || lower == "yes" || lower == "on") {
+        target = true;
+    }
+}
+
 bool parse_blocks(const char* text, std::vector<int>& out) {
     std::istringstream stream(text);
     std::vector<int> parsed;
@@ -224,6 +242,7 @@ Config Config::from_env() {
     set_env_string("YTSTEER_IP_BIN", cfg.ip_bin);
     set_env_string("YTSTEER_NSLOOKUP_BIN", cfg.nslookup_bin);
     set_env_string("YTSTEER_DNSMASQ_BIN", cfg.dnsmasq_bin);
+    set_env_bool("YTSTEER_STEER", cfg.steer);
     return cfg;
 }
 

@@ -1266,11 +1266,13 @@ void test_config_from_env(TestContext& ctx) {
         "YTSTEER_IP_BIN",
         "YTSTEER_NSLOOKUP_BIN",
         "YTSTEER_DNSMASQ_BIN",
+        "YTSTEER_STEER",
     };
     EnvRestore env(env_names);
     env.unset_all();
 
     const ytsteer::Config defaults = ytsteer::Config::from_env();
+    CHECK_EQ(defaults.steer, true);
     CHECK_EQ(defaults.table, "ytsteer"s);
     CHECK_EQ(defaults.tmp_dir, "/tmp"s);
     CHECK_EQ(defaults.pending_path, "/tmp/ytsteer.pending"s);
@@ -1310,8 +1312,10 @@ void test_config_from_env(TestContext& ctx) {
     env.set("YTSTEER_IP_BIN", dir.file("ip"));
     env.set("YTSTEER_NSLOOKUP_BIN", dir.file("nslookup"));
     env.set("YTSTEER_DNSMASQ_BIN", dir.file("dnsmasq"));
+    env.set("YTSTEER_STEER", "0");
 
     const ytsteer::Config cfg = ytsteer::Config::from_env();
+    CHECK_EQ(cfg.steer, false);
     CHECK_EQ(cfg.table, "unit_table"s);
     CHECK_EQ(cfg.tmp_dir, custom_tmp);
     CHECK_EQ(cfg.frontend_fails_path, custom_tmp + "/ytsteer.frontend.fails");
@@ -1333,6 +1337,13 @@ void test_config_from_env(TestContext& ctx) {
     CHECK_EQ(cfg.frontend_legacy_conf_path, dir.file("legacy"));
     CHECK_EQ(cfg.dnsmasq_conf_path, dir.file("dnsmasq.conf"));
     CHECK_EQ(cfg.dnsmasq_init_path, dir.file("dnsmasq.init"));
+
+    env.set("YTSTEER_STEER", "OFF");
+    CHECK_EQ(ytsteer::Config::from_env().steer, false);
+    env.set("YTSTEER_STEER", "true");
+    CHECK_EQ(ytsteer::Config::from_env().steer, true);
+    env.set("YTSTEER_STEER", "bogus");
+    CHECK_EQ(ytsteer::Config::from_env().steer, true);
     CHECK_EQ(cfg.nft_bin, dir.file("nft"));
     CHECK_EQ(cfg.ip_bin, dir.file("ip"));
     CHECK_EQ(cfg.nslookup_bin, dir.file("nslookup"));
@@ -1751,6 +1762,99 @@ void test_engine_discover_restore(TestContext& ctx) {
     CHECK(read_text(cfg.log_path).find("classify ip=198.51.100.10") == std::string::npos);
 }
 
+void test_nft_apply_quic_rules(TestContext& ctx) {
+    TempDir dir;
+    const std::string args_path = dir.file("args");
+    const std::string stdin_path = dir.file("stdin");
+    const std::string script_path = dir.file("fake-nft");
+
+    std::string script = "#!/bin/sh\n";
+    script += "printf '%s\\n' \"$@\" > '";
+    script += args_path;
+    script += "'\n";
+    script += "cat > '";
+    script += stdin_path;
+    script += "'\n";
+    script += "exit 0\n";
+    write_text(script_path, script);
+    make_executable(ctx, script_path);
+
+    ytsteer::Config cfg;
+    cfg.nft_bin = script_path;
+    cfg.table = "ytlite";
+    cfg.lan = "10.77.0.0/24";
+    cfg.lan_if = "br-lite";
+
+    const ytsteer::Nft nft(cfg);
+    CHECK_EQ(nft.apply_quic_rules(), true);
+    CHECK_EQ(read_text(args_path), "-f\n-\n"s);
+
+    const std::string expected =
+        "flush chain inet ytlite pre\n"
+        "flush chain inet ytlite post\n"
+        "flush chain inet ytlite dnsdelay\n"
+        "add rule inet ytlite pre iifname \"br-lite\" ip saddr 10.77.0.0/24 ip daddr @yt4 udp "
+        "dport 443 counter reject\n"
+        "add rule inet ytlite pre iifname \"br-lite\" ip saddr 10.77.0.0/24 ip daddr @ytui udp "
+        "dport 443 counter reject\n"
+        "add rule inet ytlite pre iifname \"br-lite\" ip saddr 10.77.0.0/24 ip daddr @ytui_pin udp "
+        "dport 443 counter reject with icmp port-unreachable\n";
+    const std::string batch = read_text(stdin_path);
+    CHECK_EQ(batch, expected);
+    CHECK(batch.find("snat") == std::string::npos);
+    CHECK(batch.find("numgen") == std::string::npos);
+    CHECK(batch.find("drop") == std::string::npos);
+    CHECK(batch.find("queue num 301") == std::string::npos);
+}
+
+void test_engine_refresh_steer_off(TestContext& ctx) {
+    TempDir dir;
+    const std::string nft_log = dir.file("nft.log");
+    const std::string ip_log = dir.file("ip.log");
+    const std::string nft_script = dir.file("fake-nft");
+    const std::string ip_script = dir.file("fake-ip");
+
+    write_text(nft_script,
+               "#!/bin/sh\n"
+               "printf '%s\\n' \"$@\" >> '"
+                   + nft_log
+                   + "'\n"
+                     "cat >/dev/null\n"
+                     "exit 0\n");
+    write_text(ip_script,
+               "#!/bin/sh\n"
+               "printf '%s\\n' \"$@\" >> '"
+                   + ip_log
+                   + "'\n"
+                     "exit 0\n");
+    make_executable(ctx, nft_script);
+    make_executable(ctx, ip_script);
+
+    ytsteer::Config cfg;
+    cfg.steer = false;
+    cfg.table = "ytlite";
+    cfg.nft_bin = nft_script;
+    cfg.ip_bin = ip_script;
+    cfg.log_path = dir.file("log");
+    cfg.state_path = dir.file("state");
+    cfg.ipmap_path = dir.file("ipmap");
+    cfg.bad_path = dir.file("bad");
+    cfg.frontend_state_path = dir.file("frontend");
+    cfg.frontend_fails_path = dir.file("frontend.fails");
+    cfg.tmp_dir = dir.path();
+
+    ytsteer::Logger log(cfg.log_path);
+    ytsteer::Nft nft(cfg);
+    ytsteer::CurlClient curl;
+    ytsteer::Frontend frontend(cfg, log, nft, curl);
+    ytsteer::Engine engine(cfg, log, nft, curl, frontend);
+    engine.refresh(0);
+
+    CHECK(!path_exists(ip_log));
+    CHECK(read_text(cfg.log_path).find("refresh steer=off quic=ok") != std::string::npos);
+    CHECK(read_text(nft_log).find("-f\n-\n") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -1780,6 +1884,8 @@ int main() {
     test_curl_probe_bind_failure(ctx);
     test_frontend_check_lock_busy(ctx);
     test_engine_discover_restore(ctx);
+    test_nft_apply_quic_rules(ctx);
+    test_engine_refresh_steer_off(ctx);
 
     if (ctx.failures == 0) {
         std::cout << ctx.checks << " checks passed\n";

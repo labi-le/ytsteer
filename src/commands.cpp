@@ -121,21 +121,26 @@ bool install_init(const Config& cfg) {
     script += "start_service() {\n";
     script += "\tprocd_open_instance ytsteer\n";
     script += "\tprocd_set_param command " + cfg.self_path + " daemon\n";
+    if (!cfg.steer) {
+        script += "\tprocd_set_param env YTSTEER_STEER=0\n";
+    }
     script += "\tprocd_set_param respawn 3600 10 0\n";
     script += "\tprocd_set_param stdout 1\n";
     script += "\tprocd_set_param stderr 1\n";
     script += "\tprocd_close_instance\n";
-    script += "\tprocd_open_instance dnsdelay\n";
-    script += "\tprocd_set_param command /usr/bin/nfqws2 \\\n";
-    script += "\t\t--qnum=301 --filter-udp=* --payload=dns_response \\\n";
-    script += "\t\t--lua-init=@/etc/nfqws2/lua/zapret-lib.lua \\\n";
-    script += "\t\t--lua-init=@/etc/nfqws2/lua/zapret-antidpi.lua \\\n";
-    script += "\t\t--lua-init=@/etc/nfqws2/lua/zapret-auto.lua \\\n";
-    script += "\t\t--lua-desync=condition:iff=cond_payload_str:pattern=googlevideo \\\n";
-    script += "\t\t--lua-desync=send:delay=400 --lua-desync=drop \\\n";
-    script += "\t\t--user=nobody --chdir=/tmp\n";
-    script += "\tprocd_set_param respawn 3600 10 0\n";
-    script += "\tprocd_close_instance\n";
+    if (cfg.steer) {
+        script += "\tprocd_open_instance dnsdelay\n";
+        script += "\tprocd_set_param command /usr/bin/nfqws2 \\\n";
+        script += "\t\t--qnum=301 --filter-udp=* --payload=dns_response \\\n";
+        script += "\t\t--lua-init=@/etc/nfqws2/lua/zapret-lib.lua \\\n";
+        script += "\t\t--lua-init=@/etc/nfqws2/lua/zapret-antidpi.lua \\\n";
+        script += "\t\t--lua-init=@/etc/nfqws2/lua/zapret-auto.lua \\\n";
+        script += "\t\t--lua-desync=condition:iff=cond_payload_str:pattern=googlevideo \\\n";
+        script += "\t\t--lua-desync=send:delay=400 --lua-desync=drop \\\n";
+        script += "\t\t--user=nobody --chdir=/tmp\n";
+        script += "\tprocd_set_param respawn 3600 10 0\n";
+        script += "\tprocd_close_instance\n";
+    }
     script += "}\n";
     script += '\n';
     script += "stop_service() {\n";

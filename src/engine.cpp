@@ -368,7 +368,8 @@ std::string Engine::classify_ip(const std::string& ip) const {
 
 void Engine::ensure_table() {
     nft_.ensure_table();
-    restore_ipmap();
+    if (cfg_.steer)
+        restore_ipmap();
     frontend_.restore_pin();
 }
 
@@ -692,6 +693,14 @@ void Engine::discover_inner(int) {
 void Engine::refresh(int slot) {
     if (should_stop())
         return;
+    if (!cfg_.steer) {
+        ensure_table();
+        if (should_stop())
+            return;
+        const bool ok = nft_.apply_quic_rules();
+        log_.write(ok ? "refresh steer=off quic=ok" : "refresh steer=off quic=fail");
+        return;
+    }
     const std::string wan = wanip();
     if (should_stop())
         return;
@@ -1066,11 +1075,37 @@ void Engine::daemon() {
     signal_stop_flag().store(false, std::memory_order_relaxed);
     stop_.store(false);
     signal_stop_target().pointer.store(&stop_, std::memory_order_relaxed);
-    ensure_table();
-    log_.write("daemon start");
-    frontend_.check(&stop_);
     (void)std::signal(SIGTERM, signal_handler);
     (void)std::signal(SIGINT, signal_handler);
+    ensure_table();
+    if (!cfg_.steer) {
+        if (nft_.apply_quic_rules())
+            log_.write("daemon start (steer=off)");
+        else
+            log_.write("daemon start (steer=off, quic apply failed)");
+        frontend_.check(&stop_);
+        int tick = 0;
+        while (!should_stop()) {
+            sleep_interruptible(static_cast<double>(cfg_.loop_secs));
+            if (should_stop())
+                break;
+            ++tick;
+            if (!nft_.pre_has_quic_reject()) {
+                ensure_table();
+                if (nft_.apply_quic_rules())
+                    log_.write("table recreated (steer=off)");
+            }
+            if (cfg_.refresh_ticks > 0 && (tick % cfg_.refresh_ticks) == 0) {
+                frontend_.check(&stop_);
+            }
+        }
+        stop_.store(true);
+        lock_release(cfg_.tmp_dir, "front");
+        clear_signal_stop_target(&stop_);
+        return;
+    }
+    log_.write("daemon start");
+    frontend_.check(&stop_);
 
     watch_thread_ = std::thread([this]() {
         try {

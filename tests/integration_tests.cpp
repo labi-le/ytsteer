@@ -1145,6 +1145,35 @@ void test_daemon_sigterm(Fixture& fx) {
     CHECK(!leftover_lock);
 }
 
+void test_install_steer_off(Fixture& fx) {
+    std::map<std::string, std::string> env = fx.base_env();
+    env["YTSTEER_STEER"] = "0";
+    CHECK(write_text(env.at("YTSTEER_DNSMASQ_CONF"), "port=53\n"));
+
+    const RunResult installed = run_bin(fx, {"install"}, env);
+    CHECK(!installed.timed_out);
+    CHECK_INT(installed.exit_code, 0);
+
+    const std::string init_body = read_or_empty(env.at("YTSTEER_INIT"));
+    CHECK_CONTAINS(init_body, "procd_open_instance ytsteer");
+    CHECK_CONTAINS(init_body, "procd_set_param env YTSTEER_STEER=0");
+    CHECK(init_body.find("procd_open_instance dnsdelay") == std::string::npos);
+    CHECK(init_body.find("--qnum=301") == std::string::npos);
+
+    const RunResult refreshed = run_bin(fx, {"refresh"}, env, 30);
+    CHECK(!refreshed.timed_out);
+    CHECK_INT(refreshed.exit_code, 0);
+    const std::string batch = read_or_empty(fx.p("nft_batch.log"));
+    CHECK(has_line(batch, "flush chain inet ytsteer pre"));
+    CHECK(has_line(batch, "flush chain inet ytsteer post"));
+    CHECK(has_line(batch, "flush chain inet ytsteer dnsdelay"));
+    CHECK(batch.find("udp dport 443 counter reject") != std::string::npos);
+    CHECK(batch.find("numgen") == std::string::npos);
+    CHECK(batch.find("snat") == std::string::npos);
+    CHECK(batch.find("queue num 301") == std::string::npos);
+    CHECK(!ytsteer::file_exists(fx.p("ip.log")));
+}
+
 }  // namespace
 
 int main() {
@@ -1204,6 +1233,10 @@ int main() {
         {
             Fixture fx;
             test_daemon_sigterm(fx);
+        }
+        {
+            Fixture fx;
+            test_install_steer_off(fx);
         }
         std::cout << "integration_tests: " << g_checks << " checks, " << g_failures
                   << " failures\n";

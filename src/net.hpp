@@ -52,12 +52,14 @@ public:
     void delete_table() const;
     bool table_exists() const;
     bool pre_has_numgen() const;
+    bool pre_has_quic_reject() const;
     std::vector<std::string> set_ips(const std::string& set_name) const;
     void add_element(const std::string& set_name, const std::string& ip) const;
     void delete_element(const std::string& set_name, const std::string& ip) const;
     void flush_set(const std::string& set_name) const;
     bool snapshot_load(SetSnapshot& snap) const;
     bool apply_rules(const std::string& wan, const std::vector<BlockState>& usable) const;
+    bool apply_quic_rules() const;
     std::string list_table_combined() const;
 
 private:
