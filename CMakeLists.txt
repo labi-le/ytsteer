@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ytsteer VERSION 0.1.4 LANGUAGES CXX)
+project(ytsteer VERSION 0.1.5 LANGUAGES CXX)
 
 set(YTSTEER_VERSION "${PROJECT_VERSION}" CACHE STRING "Version reported by ytsteer")
 find_package(CURL REQUIRED)
