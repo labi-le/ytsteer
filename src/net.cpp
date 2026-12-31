@@ -484,12 +484,14 @@ bool Nft::apply_rules(const std::string& wan, const std::vector<BlockState>& usa
              + " ip daddr @ytbad tcp dport 443 ct state new return");
     add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
              + " ip daddr @yt4 tcp dport 443 tcp flags syn ct state new counter drop");
-    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
-             + " ip daddr @yt4 udp dport 443 counter reject");
-    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
-             + " ip daddr @ytui udp dport 443 counter reject");
-    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
-             + " ip daddr @ytui_pin udp dport 443 counter reject with icmp port-unreachable");
+    if (cfg_.quic_block) {
+        add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+                 + " ip daddr @yt4 udp dport 443 counter reject");
+        add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+                 + " ip daddr @ytui udp dport 443 counter reject");
+        add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+                 + " ip daddr @ytui_pin udp dport 443 counter reject with icmp port-unreachable");
+    }
 
     int index = 0;
     for (const BlockState& state : usable) {
@@ -550,12 +552,14 @@ bool Nft::apply_quic_rules() const {
     add_line("flush chain inet " + table + " pre");
     add_line("flush chain inet " + table + " post");
     add_line("flush chain inet " + table + " dnsdelay");
-    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
-             + " ip daddr @yt4 udp dport 443 counter reject");
-    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
-             + " ip daddr @ytui udp dport 443 counter reject");
-    add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
-             + " ip daddr @ytui_pin udp dport 443 counter reject with icmp port-unreachable");
+    if (cfg_.quic_block) {
+        add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+                 + " ip daddr @yt4 udp dport 443 counter reject");
+        add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+                 + " ip daddr @ytui udp dport 443 counter reject");
+        add_line("add rule inet " + table + " pre iifname \"" + lan_if + "\" ip saddr " + lan
+                 + " ip daddr @ytui_pin udp dport 443 counter reject with icmp port-unreachable");
+    }
 
     const CommandResult result = run_command({cfg_.nft_bin, "-f", "-"}, batch);
     return result.exit_code == 0;

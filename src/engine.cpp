@@ -698,7 +698,10 @@ void Engine::refresh(int slot) {
         if (should_stop())
             return;
         const bool ok = nft_.apply_quic_rules();
-        log_.write(ok ? "refresh steer=off quic=ok" : "refresh steer=off quic=fail");
+        if (!cfg_.quic_block)
+            log_.write("refresh steer=off quic=off");
+        else
+            log_.write(ok ? "refresh steer=off quic=ok" : "refresh steer=off quic=fail");
         return;
     }
     const std::string wan = wanip();
@@ -1079,7 +1082,10 @@ void Engine::daemon() {
     (void)std::signal(SIGINT, signal_handler);
     ensure_table();
     if (!cfg_.steer) {
-        if (nft_.apply_quic_rules())
+        const bool quic_ok = nft_.apply_quic_rules();
+        if (!cfg_.quic_block)
+            log_.write("daemon start (steer=off, quic=off)");
+        else if (quic_ok)
             log_.write("daemon start (steer=off)");
         else
             log_.write("daemon start (steer=off, quic apply failed)");
@@ -1090,7 +1096,7 @@ void Engine::daemon() {
             if (should_stop())
                 break;
             ++tick;
-            if (!nft_.pre_has_quic_reject()) {
+            if (cfg_.quic_block && !nft_.pre_has_quic_reject()) {
                 ensure_table();
                 if (nft_.apply_quic_rules())
                     log_.write("table recreated (steer=off)");

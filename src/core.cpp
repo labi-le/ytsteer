@@ -243,6 +243,7 @@ Config Config::from_env() {
     set_env_string("YTSTEER_NSLOOKUP_BIN", cfg.nslookup_bin);
     set_env_string("YTSTEER_DNSMASQ_BIN", cfg.dnsmasq_bin);
     set_env_bool("YTSTEER_STEER", cfg.steer);
+    set_env_bool("YTSTEER_QUIC_BLOCK", cfg.quic_block);
     return cfg;
 }
 

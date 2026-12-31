@@ -124,6 +124,9 @@ bool install_init(const Config& cfg) {
     if (!cfg.steer) {
         script += "\tprocd_set_param env YTSTEER_STEER=0\n";
     }
+    if (!cfg.quic_block) {
+        script += "\tprocd_set_param env YTSTEER_QUIC_BLOCK=0\n";
+    }
     script += "\tprocd_set_param respawn 3600 10 0\n";
     script += "\tprocd_set_param stdout 1\n";
     script += "\tprocd_set_param stderr 1\n";

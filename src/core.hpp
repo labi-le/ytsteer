@@ -49,6 +49,7 @@ struct Config {
     double probe_timeout = 2.0;
     double classify_timeout = 2.0;
     bool steer = true;
+    bool quic_block = true;
     std::string nft_bin = "nft";
     std::string ip_bin = "ip";
     std::string nslookup_bin = "nslookup";

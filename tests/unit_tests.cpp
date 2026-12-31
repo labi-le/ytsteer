@@ -1161,6 +1161,13 @@ void test_nft_apply_rules(TestContext& ctx) {
 
     CHECK(!nft.apply_rules("203.0.113.9", {}));
     CHECK_EQ(read_text(stdin_path), expected);
+
+    cfg.quic_block = false;
+    ytsteer::Nft nft_no_quic(cfg);
+    CHECK(nft_no_quic.apply_rules("203.0.113.9", usable));
+    const std::string no_quic = read_text(stdin_path);
+    CHECK(no_quic.find("udp dport 443") == std::string::npos);
+    CHECK(no_quic.find("snat ip to") != std::string::npos);
 }
 
 void test_nft_snapshot(TestContext& ctx) {
@@ -1267,12 +1274,14 @@ void test_config_from_env(TestContext& ctx) {
         "YTSTEER_NSLOOKUP_BIN",
         "YTSTEER_DNSMASQ_BIN",
         "YTSTEER_STEER",
+        "YTSTEER_QUIC_BLOCK",
     };
     EnvRestore env(env_names);
     env.unset_all();
 
     const ytsteer::Config defaults = ytsteer::Config::from_env();
     CHECK_EQ(defaults.steer, true);
+    CHECK_EQ(defaults.quic_block, true);
     CHECK_EQ(defaults.table, "ytsteer"s);
     CHECK_EQ(defaults.tmp_dir, "/tmp"s);
     CHECK_EQ(defaults.pending_path, "/tmp/ytsteer.pending"s);
@@ -1316,6 +1325,7 @@ void test_config_from_env(TestContext& ctx) {
 
     const ytsteer::Config cfg = ytsteer::Config::from_env();
     CHECK_EQ(cfg.steer, false);
+    CHECK_EQ(cfg.quic_block, true);
     CHECK_EQ(cfg.table, "unit_table"s);
     CHECK_EQ(cfg.tmp_dir, custom_tmp);
     CHECK_EQ(cfg.frontend_fails_path, custom_tmp + "/ytsteer.frontend.fails");
@@ -1344,6 +1354,14 @@ void test_config_from_env(TestContext& ctx) {
     CHECK_EQ(ytsteer::Config::from_env().steer, true);
     env.set("YTSTEER_STEER", "bogus");
     CHECK_EQ(ytsteer::Config::from_env().steer, true);
+    env.set("YTSTEER_QUIC_BLOCK", "0");
+    CHECK_EQ(ytsteer::Config::from_env().quic_block, false);
+    env.set("YTSTEER_QUIC_BLOCK", "OFF");
+    CHECK_EQ(ytsteer::Config::from_env().quic_block, false);
+    env.set("YTSTEER_QUIC_BLOCK", "true");
+    CHECK_EQ(ytsteer::Config::from_env().quic_block, true);
+    env.set("YTSTEER_QUIC_BLOCK", "bogus");
+    CHECK_EQ(ytsteer::Config::from_env().quic_block, true);
     CHECK_EQ(cfg.nft_bin, dir.file("nft"));
     CHECK_EQ(cfg.ip_bin, dir.file("ip"));
     CHECK_EQ(cfg.nslookup_bin, dir.file("nslookup"));
@@ -1805,6 +1823,16 @@ void test_nft_apply_quic_rules(TestContext& ctx) {
     CHECK(batch.find("numgen") == std::string::npos);
     CHECK(batch.find("drop") == std::string::npos);
     CHECK(batch.find("queue num 301") == std::string::npos);
+
+    cfg.quic_block = false;
+    ytsteer::Nft nft_no_quic(cfg);
+    CHECK_EQ(nft_no_quic.apply_quic_rules(), true);
+    const std::string no_quic_batch = read_text(stdin_path);
+    const std::string no_quic_expected =
+        "flush chain inet ytlite pre\n"
+        "flush chain inet ytlite post\n"
+        "flush chain inet ytlite dnsdelay\n";
+    CHECK_EQ(no_quic_batch, no_quic_expected);
 }
 
 void test_engine_refresh_steer_off(TestContext& ctx) {
@@ -1853,6 +1881,16 @@ void test_engine_refresh_steer_off(TestContext& ctx) {
     CHECK(!path_exists(ip_log));
     CHECK(read_text(cfg.log_path).find("refresh steer=off quic=ok") != std::string::npos);
     CHECK(read_text(nft_log).find("-f\n-\n") != std::string::npos);
+
+    write_text(cfg.log_path, "");
+    cfg.quic_block = false;
+    ytsteer::Logger no_quic_log(cfg.log_path);
+    ytsteer::Nft no_quic_nft(cfg);
+    ytsteer::CurlClient no_quic_curl;
+    ytsteer::Frontend no_quic_frontend(cfg, no_quic_log, no_quic_nft, no_quic_curl);
+    ytsteer::Engine no_quic_engine(cfg, no_quic_log, no_quic_nft, no_quic_curl, no_quic_frontend);
+    no_quic_engine.refresh(0);
+    CHECK(read_text(cfg.log_path).find("refresh steer=off quic=off") != std::string::npos);
 }
 
 }  // namespace
