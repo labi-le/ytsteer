@@ -1703,9 +1703,10 @@ aspirational.
 Test code can be exempted at the source level rather than by flag. A common
 pattern is a crate-root
 `#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::string_slice, clippy::print_stdout, clippy::print_stderr, clippy::unreachable, clippy::todo, clippy::unimplemented, clippy::pedantic, clippy::nursery))]`
-with a comment saying why, and a matching `#![allow(...)]` in files under the
-integration test directory, so the exemption is visible in the file it applies
-to and the lints stay at full strength everywhere else.
+with a comment saying why, and a matching `#![allow(...)]` in each sibling
+`*_test.rs` or `*_<tier>_test.rs` file that needs it, so the exemption is
+visible in the file it applies to and the lints stay at full strength
+everywhere else.
 
 Each `allow` the manifest carries should document itself. Lints commonly
 allowed with a reason include `doc_markdown`, `duration_suboptimal_units`,
@@ -2874,8 +2875,8 @@ consumers upgrade. Run it on every PR that touches the library crate.
 1. Factor pure-Rust logic (protocol parsers, CRC, state machines,
    byte-stuffing, NEC decode, hOn frame builders) into separate modules
    or `no_std`-but-host-buildable inner crates.
-2. Write `#[cfg(test)]` unit tests for those modules. These tests build
-   for the host target and CAN run under Miri.
+2. Write unit tests for those modules in sibling `*_test.rs` files.
+   These tests build for the host target and CAN run under Miri.
 3. Run Miri only against those modules: `cargo +nightly miri test -p <protocol-crate>`
    (or equivalent). The HAL-glue code that calls `esp-hal` stays untested
    by Miri -- that's an inherent limitation of the platform, not a gap to
@@ -2975,6 +2976,34 @@ available at the `msrv` named there (Section 9).
 ---
 
 ## 13. Testing Quality
+
+### DO: Keep tests in sibling `*_test.rs` files
+
+Do not define inline test modules or test functions inside implementation files.
+For a module in `foo.rs`, put its unit tests in `foo_test.rs` beside it.
+Load the test file as a child module so it can access private items without
+making them public:
+
+```rust
+#[cfg(test)]
+#[path = "foo_test.rs"]
+mod tests;
+```
+
+Use the same layout for every test tier. Name the file after the module and
+place the tier before `test`:
+
+```
+src/
+├── foo.rs
+├── foo_test.rs
+├── foo_integration_test.rs
+└── foo_e2e_test.rs
+```
+
+Use `<module>_test.rs` for unit tests and `<module>_<tier>_test.rs` for
+integration, end-to-end and other tiers. Keep all these files beside the
+implementation instead of collecting them in a separate `tests/` directory.
 
 ### DO: Use property-based testing for input validation and parsing
 
@@ -3082,19 +3111,17 @@ Fix the code, not the tests. If a test is genuinely wrong (testing the
 wrong behavior), fix the test with a comment explaining what changed and
 why. Never silently delete a test.
 
-### DO: Separate test tiers
+### DO: Separate test tiers by execution requirements
 
-Organize tests by what they need to run:
+The `<module>_<tier>_test.rs` suffix identifies what a test needs to run.
+Unit tests use `<module>_test.rs`, need no I/O or network, and run by default.
+Integration tests use mocked external services and run in CI. End-to-end
+tests use live services and require human setup.
 
-```
-tests/
-├── unit/           # No I/O, no network, fast - run always
-├── integration/    # Mocked external services - run in CI
-└── e2e/            # Live services required - run with human setup
-```
-
-Document which tier each test belongs to so contributors and agents know
-which tests they can run autonomously and which require human-assisted setup.
+Gate integration, end-to-end, and other non-default tiers so they do not run
+with the default unit-test command. Document the command for each tier so
+contributors and agents know which tests they can run autonomously and which
+require human-assisted setup.
 
 ---
 

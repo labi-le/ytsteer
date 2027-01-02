@@ -424,6 +424,15 @@ different unpinned installation when a project shell provides them.
 
 ## 7. Testing and verification
 
+- Keep tests in sibling files beside the implementation. For `foo.cpp`, use
+  `foo_test.cpp` for unit tests and `foo_<tier>_test.cpp` for other tiers,
+  including `foo_integration_test.cpp` and `foo_e2e_test.cpp`. Do not define
+  tests in implementation files or collect them in a separate `tests/`
+  directory.
+- Gate integration, e2e and other non-default tiers so they do not run with
+  the default unit-test command. Document the command for each tier so
+  contributors and agents know which tests they can run autonomously and which
+  require human-assisted setup.
 - The compile gate is a warning-free build under the project presets. The
   behavior gate is the test suite under `debug-asan` with zero sanitizer
   findings, including leaks.
